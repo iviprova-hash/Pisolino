@@ -265,7 +265,7 @@ class Main : Activity() {
                     val displayName = displayName(uri)
                     val mime = contentResolver.getType(uri) ?: "audio/mpeg"
                     val values = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DISPLAY_NAME, "Pisolino_\${System.currentTimeMillis()}_\${displayName}")
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, "Pisolino_${System.currentTimeMillis()}_${displayName}")
                         put(MediaStore.Audio.Media.MIME_TYPE, mime)
                         put(MediaStore.Audio.Media.RELATIVE_PATH, "Alarms/Pisolino")
                         put(MediaStore.Audio.Media.IS_ALARM, 1)
