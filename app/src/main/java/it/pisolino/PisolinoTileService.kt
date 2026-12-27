@@ -113,16 +113,17 @@ class PisolinoTileService : TileService() {
                                             action = loadAction(),
                                             id = if (state.isRunning) STOP_ID else START_ID
                                         ),
-                                        width = 52f.dp,
-                                        height = 52f.dp,
+                                        width = 46f.dp,
+                                        height = 46f.dp,
                                         iconContent = {
                                             icon(playIcon, width = 22f.dp, height = 22f.dp)
                                         }
                                     ),
+                                    spacer(width = 10f.dp),
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = DIAPER_ID),
-                                        width = 52f.dp,
-                                        height = 52f.dp,
+                                        width = 46f.dp,
+                                        height = 46f.dp,
                                         iconContent = {
                                             icon(babyIcon, width = 24f.dp, height = 24f.dp)
                                         }
