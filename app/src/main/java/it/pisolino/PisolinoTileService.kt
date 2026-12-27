@@ -9,7 +9,6 @@ import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
-import androidx.wear.protolayout.material3.Shapes
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -116,7 +115,6 @@ class PisolinoTileService : TileService() {
                                         ),
                                         width = 52f.dp,
                                         height = 52f.dp,
-                                        shape = Shapes.full,
                                         iconContent = {
                                             icon(playIcon, width = 22f.dp, height = 22f.dp)
                                         }
