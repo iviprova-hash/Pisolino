@@ -22,7 +22,7 @@
 
         <service
             android:name=".PisolinoTileService"
-            android:description="Avvia o termina un pisolino senza aprire l'app"
+            android:description="@string/tile_description"
             android:exported="true"
             android:icon="@drawable/ic_pisolino"
             android:label="Pisolino"
