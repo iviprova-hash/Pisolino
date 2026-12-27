@@ -61,12 +61,11 @@ class PisolinoTileService : TileService() {
                             text(nextNap.layoutString, typography = BODY_MEDIUM),
                             text("☀".layoutString, typography = TITLE_LARGE),
                             text(sinceLast.layoutString, typography = BODY_MEDIUM),
-                            text("🩲  $diaperElapsed".layoutString, typography = BODY_MEDIUM),
                             button(
                                 onClick = clickable(action = loadAction(), id = DIAPER_ID),
                                 width = expand(),
                                 height = 40f.dp,
-                                labelContent = { text("Cambio pannolino".layoutString, typography = BODY_MEDIUM) }
+                                labelContent = { text("🩲  $diaperElapsed".layoutString, typography = BODY_MEDIUM) }
                             ),
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
