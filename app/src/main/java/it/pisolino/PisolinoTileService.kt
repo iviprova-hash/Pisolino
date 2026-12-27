@@ -123,7 +123,6 @@ class PisolinoTileService : TileService() {
                                         onClick = clickable(action = loadAction(), id = DIAPER_ID),
                                         width = 52f.dp,
                                         height = 52f.dp,
-                                        shape = Shapes.full,
                                         iconContent = {
                                             icon(babyIcon, width = 24f.dp, height = 24f.dp)
                                         }
