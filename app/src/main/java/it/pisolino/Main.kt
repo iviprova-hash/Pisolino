@@ -90,7 +90,7 @@ class Main : Activity() {
 
         val moonColumn = infoColumn(
             icon = "☾",
-            value = if (state.end == 0L) "—" else
+            value = if (state.end == 0L || state.isRunning) "—" else
                 "${SleepState.formatClock(state.nextNapEarly)} / ${SleepState.formatClock(state.nextNapLate)}",
             small = small
         )
