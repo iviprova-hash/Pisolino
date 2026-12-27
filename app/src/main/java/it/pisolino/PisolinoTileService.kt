@@ -5,7 +5,6 @@ import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.Typography.BODY_MEDIUM
 import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
-import androidx.wear.protolayout.material3.Typography.DISPLAY_SMALL
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.button
 import androidx.wear.protolayout.material3.materialScopeWithResources
@@ -34,8 +33,9 @@ class PisolinoTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            if (requestParams.currentState.lastClickableId == TOGGLE_ID) {
-                SleepState.toggle(this)
+            when (requestParams.currentState.lastClickableId) {
+                TOGGLE_ID -> SleepState.toggle(this)
+                DIAPER_ID -> SleepState.recordDiaperChange(this)
             }
 
             val state = SleepState.snapshot(this)
@@ -45,6 +45,8 @@ class PisolinoTileService : TileService() {
                 SleepState.formatSince(state.timeSinceLastNap)
             val status = if (state.isRunning) "Dorme" else "Sveglio"
             val action = if (state.isRunning) "■" else "▶"
+            val diaperElapsed = if (state.diaperLast <= 0L) "—" else
+                SleepState.formatDuration((state.now - state.diaperLast).coerceAtLeast(0L))
 
             val layout = materialScopeWithResources(
                 this,
@@ -59,6 +61,13 @@ class PisolinoTileService : TileService() {
                             text(nextNap.layoutString, typography = BODY_MEDIUM),
                             text("☀".layoutString, typography = TITLE_LARGE),
                             text(sinceLast.layoutString, typography = BODY_MEDIUM),
+                            text("🩲  $diaperElapsed".layoutString, typography = BODY_MEDIUM),
+                            button(
+                                onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                                width = expand(),
+                                height = 40f.dp,
+                                labelContent = { text("Cambio pannolino".layoutString, typography = BODY_MEDIUM) }
+                            ),
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
@@ -80,5 +89,6 @@ class PisolinoTileService : TileService() {
 
     companion object {
         private const val TOGGLE_ID = "toggle_sleep"
+        private const val DIAPER_ID = "record_diaper"
     }
 }
