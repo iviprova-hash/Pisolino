@@ -5,13 +5,22 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -71,7 +80,7 @@ class Main : Activity() {
 
     private fun baseRoot(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-        setPadding(dp(10), dp(8), dp(10), dp(8))
+        setPadding(dp(if (compact()) 14 else 20), dp(7), dp(if (compact()) 14 else 20), dp(7))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.rgb(8, 17, 25), Color.rgb(14, 30, 39)))
     }
@@ -84,14 +93,103 @@ class Main : Activity() {
         }
     }
 
-    private fun makeRoundButton(symbol: String, description: String, color: Int, textColor: Int, action: () -> Unit): Button =
-        Button(this).apply {
-            text = symbol; textSize = 23f; isAllCaps = false; includeFontPadding = false
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(textColor); background = rounded(color, 40)
-            minHeight = 0; minimumHeight = 0; minimumWidth = 0; setPadding(0, 0, 0, 0)
-            contentDescription = description; setOnClickListener { action() }
+    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN }
+
+    private fun makeRoundButton(icon: AppIcon, description: String, color: Int, iconColor: Int, action: () -> Unit): ImageButton =
+        ImageButton(this).apply {
+            background = rounded(color, 40)
+            setImageDrawable(LineIconDrawable(icon, iconColor))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            minimumHeight = 0; minimumWidth = 0
+            contentDescription = description
+            isFocusable = true
+            setOnClickListener { action() }
         }
+
+    private class LineIconDrawable(icon: AppIcon, color: Int) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            strokeWidth = 1.9f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            style = Paint.Style.STROKE
+        }
+        private val kind = icon
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val side = minOf(b.width(), b.height()).toFloat()
+            if (side <= 0f) return
+            val save = canvas.save()
+            canvas.translate(b.centerX() - side / 2f, b.centerY() - side / 2f)
+            canvas.scale(side / 24f, side / 24f)
+            val path = Path()
+            when (kind) {
+                AppIcon.PLAY -> {
+                    paint.style = Paint.Style.FILL
+                    path.moveTo(7f, 4f); path.lineTo(20f, 12f); path.lineTo(7f, 20f); path.close()
+                    canvas.drawPath(path, paint)
+                }
+                AppIcon.STOP -> {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawRoundRect(RectF(5f, 5f, 19f, 19f), 2f, 2f, paint)
+                }
+                AppIcon.HISTORY -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(3f, 5f); path.lineTo(9f, 6f); path.lineTo(12f, 8f)
+                    path.lineTo(15f, 6f); path.lineTo(21f, 5f); path.lineTo(21f, 19f)
+                    path.lineTo(15f, 20f); path.lineTo(12f, 22f); path.lineTo(9f, 20f)
+                    path.lineTo(3f, 19f); path.close()
+                    canvas.drawPath(path, paint)
+                    canvas.drawLine(12f, 8f, 12f, 22f, paint)
+                    canvas.drawLine(6f, 9f, 9f, 10f, paint)
+                    canvas.drawLine(15f, 10f, 18f, 9f, paint)
+                }
+                AppIcon.MUSIC -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawLine(7f, 17f, 7f, 4f, paint)
+                    canvas.drawLine(17f, 15f, 17f, 2f, paint)
+                    canvas.drawLine(7f, 4f, 19f, 2f, paint)
+                    canvas.drawLine(19f, 2f, 19f, 5f, paint)
+                    paint.style = Paint.Style.FILL
+                    canvas.drawOval(RectF(3f, 16f, 9f, 21f), paint)
+                    canvas.drawOval(RectF(13f, 14f, 19f, 19f), paint)
+                }
+                AppIcon.MOON -> {
+                    paint.style = Paint.Style.FILL
+                    path.moveTo(17.8f, 4.2f)
+                    path.cubicTo(16.2f, 5.3f, 15.2f, 7.3f, 15.2f, 9.5f)
+                    path.cubicTo(15.2f, 14.2f, 18.8f, 17.8f, 23f, 18f)
+                    path.cubicTo(21.3f, 20f, 18.8f, 21f, 16.2f, 21f)
+                    path.cubicTo(10.2f, 21f, 5.5f, 16.3f, 5.5f, 10.5f)
+                    path.cubicTo(5.5f, 5.8f, 9f, 2f, 13.8f, 2f)
+                    path.cubicTo(15.2f, 2f, 16.7f, 2.8f, 17.8f, 4.2f)
+                    path.close()
+                    canvas.drawPath(path, paint)
+                }
+                AppIcon.SUN -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawCircle(12f, 12f, 4.2f, paint)
+                    for (i in 0 until 8) {
+                        val angle = Math.toRadians(i * 45.0)
+                        val x1 = 12f + (6.7 * kotlin.math.cos(angle)).toFloat()
+                        val y1 = 12f + (6.7 * kotlin.math.sin(angle)).toFloat()
+                        val x2 = 12f + (9.2 * kotlin.math.cos(angle)).toFloat()
+                        val y2 = 12f + (9.2 * kotlin.math.sin(angle)).toFloat()
+                        canvas.drawLine(x1, y1, x2, y2, paint)
+                    }
+                }
+            }
+            paint.style = Paint.Style.STROKE
+            canvas.restoreToCount(save)
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Android")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
 
     private fun renderHome() {
         val state = SleepState.snapshot(this)
@@ -99,46 +197,58 @@ class Main : Activity() {
         val root = baseRoot()
         root.addView(makeText(if (small) 16f else 19f, Color.WHITE, Typeface.BOLD).apply {
             text = if (state.isRunning) "Dorme" else "Sveglio"
-            setPadding(0, 0, 0, dp(7))
-        }, LinearLayout.LayoutParams(-1, dp(if (small) 28 else 34)))
+            setPadding(0, 0, 0, dp(2))
+        }, LinearLayout.LayoutParams(-1, dp(if (small) 25 else 30)))
 
         val infoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        infoRow.addView(infoColumn("☾", if (state.end == 0L || state.isRunning) "—" else
+        infoRow.addView(infoColumn(AppIcon.MOON, if (state.end == 0L || state.isRunning) "—" else
             "${SleepState.formatClock(state.nextNapEarly)} / ${SleepState.formatClock(state.nextNapLate)}", small),
             LinearLayout.LayoutParams(0, -2, 1f))
-        infoRow.addView(infoColumn("☀", if (state.end == 0L || state.isRunning) "—" else
+        infoRow.addView(infoColumn(AppIcon.SUN, if (state.end == 0L || state.isRunning) "—" else
             SleepState.formatSince(state.timeSinceLastNap), small), LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(infoRow, LinearLayout.LayoutParams(-1, dp(if (small) 68 else 78)))
+        root.addView(infoRow, LinearLayout.LayoutParams(-1, dp(if (small) 64 else 72)))
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val size = if (small) 43 else 49
-        val gap = if (small) 7 else 10
+        val sideSize = if (small) 38 else 42
+        val playSize = if (small) 48 else 54
+        val gap = if (small) 8 else 10
         val buttons = listOf(
-            makeRoundButton(if (state.isRunning) "■" else "▶", if (state.isRunning) "Termina pisolino" else "Avvia pisolino",
-                Color.rgb(125, 226, 211), Color.rgb(4, 25, 28)) { toggleNap() },
-            makeRoundButton("▤", "Storico riposini", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
-                showingHistory = true; render()
-            },
-            makeRoundButton("♫", "Impostazioni sveglia", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
-                showingAlarmSettings = true; render()
-            }
+            Triple(AppIcon.HISTORY, sideSize, {
+                makeRoundButton(AppIcon.HISTORY, "Storico riposini", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+                    showingHistory = true; render()
+                }
+            }),
+            Triple(if (state.isRunning) AppIcon.STOP else AppIcon.PLAY, playSize, {
+                makeRoundButton(if (state.isRunning) AppIcon.STOP else AppIcon.PLAY,
+                    if (state.isRunning) "Termina pisolino" else "Avvia pisolino",
+                    Color.rgb(125, 226, 211), Color.rgb(4, 25, 28)) { toggleNap() }
+            }),
+            Triple(AppIcon.MUSIC, sideSize, {
+                makeRoundButton(AppIcon.MUSIC, "Impostazioni sveglia", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+                    showingAlarmSettings = true; render()
+                }
+            })
         )
-        buttons.forEachIndexed { index, button ->
-            controls.addView(button, LinearLayout.LayoutParams(dp(size), dp(size)).apply {
+        buttons.forEachIndexed { index, item ->
+            val button = item.third()
+            controls.addView(button, LinearLayout.LayoutParams(dp(item.second), dp(item.second)).apply {
                 if (index < buttons.lastIndex) marginEnd = dp(gap)
             })
         }
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(size)).apply { topMargin = dp(if (small) 7 else 10) })
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(playSize)).apply { topMargin = dp(if (small) 4 else 7) })
         setContentView(root)
     }
 
-    private fun infoColumn(icon: String, value: String, small: Boolean): LinearLayout =
+    private fun infoColumn(icon: AppIcon, value: String, small: Boolean): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            addView(makeText(if (small) 25f else 29f, Color.rgb(125, 226, 211)).apply {
-                text = icon; setPadding(0, 0, 0, dp(4))
+            addView(ImageView(this@Main).apply {
+                setImageDrawable(LineIconDrawable(icon, Color.rgb(125, 226, 211)))
+                contentDescription = if (icon == AppIcon.MOON) "Prossimo pisolino" else "Tempo dall'ultimo pisolino"
+            }, LinearLayout.LayoutParams(dp(if (small) 23 else 27), dp(if (small) 23 else 27)).apply {
+                bottomMargin = dp(2)
             })
-            addView(makeText(if (small) 11f else 13f, Color.WHITE).apply {
+            addView(makeText(if (small) 10f else 12f, Color.WHITE).apply {
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); text = value
             })
         }

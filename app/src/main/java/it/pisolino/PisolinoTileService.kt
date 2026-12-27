@@ -3,7 +3,8 @@ package it.pisolino
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.layout.column
-import androidx.wear.protolayout.material3.Typography.BODY_SMALL
+import androidx.wear.protolayout.material3.Typography.BODY_MEDIUM
+import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
 import androidx.wear.protolayout.material3.Typography.DISPLAY_SMALL
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.button
@@ -14,12 +15,23 @@ import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.loadAction
 import androidx.wear.protolayout.types.dp
 import androidx.wear.protolayout.types.layoutString
+import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
+import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
-import androidx.wear.tiles.tile
 import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
 class PisolinoTileService : TileService() {
+    override fun onRecentInteractionEventsAsync(
+        events: List<EventBuilders.TileInteractionEvent>
+    ): ListenableFuture<Void> {
+        if (events.any { it.eventType == EventBuilders.TileInteractionEvent.ENTER }) {
+            TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
+        }
+        return Futures.immediateFuture(null)
+    }
+
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
             if (requestParams.currentState.lastClickableId == TOGGLE_ID) {
@@ -43,13 +55,15 @@ class PisolinoTileService : TileService() {
                     mainSlot = {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
-                            text("☾  $nextNap".layoutString, typography = BODY_SMALL),
-                            text("☀  $sinceLast".layoutString, typography = BODY_SMALL),
+                            text("☾".layoutString, typography = TITLE_LARGE),
+                            text(nextNap.layoutString, typography = BODY_MEDIUM),
+                            text("☀".layoutString, typography = TITLE_LARGE),
+                            text(sinceLast.layoutString, typography = BODY_MEDIUM),
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
-                                height = 44f.dp,
-                                labelContent = { text(action.layoutString) }
+                                height = 48f.dp,
+                                labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
                             ),
                             width = expand(),
                             height = expand()
@@ -57,7 +71,10 @@ class PisolinoTileService : TileService() {
                     }
                 )
             }
-            tile(Timeline.fromLayoutElement(layout))
+            TileBuilders.Tile.Builder()
+                .setTileTimeline(Timeline.fromLayoutElement(layout))
+                .setFreshnessIntervalMillis(30 * 60 * 1000L)
+                .build()
         }
     )
 
