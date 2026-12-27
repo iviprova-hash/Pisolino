@@ -73,7 +73,7 @@ class PisolinoTileService : TileService() {
             }
             TileBuilders.Tile.Builder()
                 .setTileTimeline(Timeline.fromLayoutElement(layout))
-                .setFreshnessIntervalMillis(60_000L)
+                .setFreshnessIntervalMillis(30 * 60 * 1000L)
                 .build()
         }
     )
