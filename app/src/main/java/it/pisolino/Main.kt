@@ -193,12 +193,26 @@ class Main : Activity() {
                 }
                 AppIcon.DIAPER -> {
                     paint.style = Paint.Style.STROKE
-                    path.moveTo(4f, 7f); path.lineTo(20f, 7f); path.lineTo(18f, 18f)
-                    path.quadTo(12f, 23f, 6f, 18f); path.close()
+                    path.moveTo(4.2f, 6.5f)
+                    path.cubicTo(6.8f, 7.3f, 9.2f, 7.7f, 12f, 7.7f)
+                    path.cubicTo(14.8f, 7.7f, 17.2f, 7.3f, 19.8f, 6.5f)
+                    path.lineTo(18.3f, 16.7f)
+                    path.cubicTo(16.5f, 18.7f, 14.3f, 20f, 12f, 20f)
+                    path.cubicTo(9.7f, 20f, 7.5f, 18.7f, 5.7f, 16.7f)
+                    path.close()
                     canvas.drawPath(path, paint)
-                    canvas.drawLine(4f, 7f, 8f, 12f, paint)
-                    canvas.drawLine(20f, 7f, 16f, 12f, paint)
-                    canvas.drawLine(8f, 12f, 16f, 12f, paint)
+                    path.reset()
+                    path.moveTo(4.7f, 8.5f); path.cubicTo(6.2f, 10.3f, 7.5f, 11.3f, 9.1f, 11.8f)
+                    path.moveTo(19.3f, 8.5f); path.cubicTo(17.8f, 10.3f, 16.5f, 11.3f, 14.9f, 11.8f)
+                    path.moveTo(9.1f, 11.8f); path.cubicTo(10.2f, 12.5f, 10.9f, 12.8f, 12f, 12.8f)
+                    path.cubicTo(13.1f, 12.8f, 13.8f, 12.5f, 14.9f, 11.8f)
+                    canvas.drawPath(path, paint)
+                    path.reset()
+                    path.moveTo(10.2f, 15.2f); path.cubicTo(10.2f, 14.4f, 11.2f, 14f, 12f, 14.8f)
+                    path.cubicTo(12.8f, 14f, 13.8f, 14.4f, 13.8f, 15.2f)
+                    path.cubicTo(13.8f, 16.1f, 12f, 17.1f, 12f, 17.1f)
+                    path.cubicTo(12f, 17.1f, 10.2f, 16.1f, 10.2f, 15.2f)
+                    canvas.drawPath(path, paint)
                 }
                 AppIcon.CLOSE -> {
                     paint.style = Paint.Style.STROKE
@@ -286,7 +300,9 @@ class Main : Activity() {
     private fun actionButton(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label; textSize = 12f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(34, 57, 67), 18); minHeight = dp(42)
+            background = rounded(Color.rgb(34, 57, 67), 18); minHeight = dp(36)
+            minimumHeight = 0; minimumWidth = 0
+            setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener { action() }
         }
 
@@ -338,53 +354,76 @@ class Main : Activity() {
     private fun renderHistory() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val state = SleepState.snapshot(this)
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
         }
-        header.addView(actionButton("‹ Storico") { showingHistory = false; render() },
-            LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(makeRoundButton(AppIcon.TRASH, "Cancella tutto lo storico",
-            Color.rgb(74, 43, 48), Color.rgb(255, 190, 190)) { confirmClearHistory() },
-            LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(7) })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(40)))
+        header.addView(actionButton("‹") { showingHistory = false; render() },
+            LinearLayout.LayoutParams(dp(34), dp(32)))
+        header.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Storico"
+        }, LinearLayout.LayoutParams(0, dp(32), 1f))
+        header.addView(LinearLayout(this).apply { },
+            LinearLayout.LayoutParams(dp(34), dp(32)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            topMargin = dp(13)
+        })
 
         val total = SleepState.totalSleepInCurrentWindow(state)
         val summary = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = rounded(Color.rgb(22, 42, 51), 12)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
         }
-        summary.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "TOTALE 24H · 07:00–07:00"; letterSpacing = 0.06f
+        summary.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+            text = "TOTALE 24H · 07:00–07:00"; letterSpacing = 0.04f
         })
-        summary.addView(makeText(if (compact()) 19f else 21f, Color.rgb(125, 226, 211), Typeface.BOLD).apply {
+        summary.addView(makeText(if (compact()) 18f else 20f, Color.rgb(125, 226, 211), Typeface.BOLD).apply {
             text = SleepState.formatDuration(total)
         })
-        root.addView(summary, LinearLayout.LayoutParams(-1, dp(if (compact()) 52 else 58)).apply {
-            topMargin = dp(5); bottomMargin = dp(7)
+        root.addView(summary, LinearLayout.LayoutParams(-1, dp(if (compact()) 48 else 52)).apply {
+            topMargin = dp(5); bottomMargin = dp(6)
         })
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val records = state.history
-        if (records.isEmpty()) list.addView(makeText(12f, Color.rgb(181, 202, 207)).apply {
-            text = "Nessun riposino nelle ultime 48 ore"; setPadding(0, dp(20), 0, 0)
+        if (records.isEmpty()) list.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
+            text = "Nessun riposino nelle ultime 48 ore"; setPadding(0, dp(18), 0, 0)
         }) else records.forEach { nap ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(7), dp(8), dp(7)); background = rounded(Color.rgb(22, 42, 51), 12)
+                setPadding(dp(8), dp(6), dp(8), dp(6)); background = rounded(Color.rgb(22, 42, 51), 12)
             }
             val date = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(nap.end))
-            item.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply { text = date; gravity = Gravity.START })
-            item.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-                text = "${SleepState.formatClock(nap.start)}–${SleepState.formatClock(nap.end)}  ·  ${SleepState.formatDuration(nap.duration)}"
-                gravity = Gravity.START; setPadding(0, dp(3), 0, 0)
+            item.addView(makeText(10f, Color.WHITE, Typeface.BOLD).apply {
+                text = date; gravity = Gravity.START
             })
-            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            item.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+                text = "${SleepState.formatClock(nap.start)}–${SleepState.formatClock(nap.end)}  ·  ${SleepState.formatDuration(nap.duration)}"
+                gravity = Gravity.START; setPadding(0, dp(2), 0, 0)
+            })
+            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
         }
-        root.addView(ScrollView(this).apply { isFillViewport = true; addView(list) },
-            LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(list)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        footer.addView(makeRoundButton(AppIcon.TRASH, "Cancella tutto lo storico",
+            Color.rgb(74, 43, 48), Color.rgb(255, 190, 190)) { confirmClearHistory() },
+            LinearLayout.LayoutParams(dp(30), dp(30)))
+        footer.addView(makeText(10f, Color.rgb(255, 190, 190)).apply {
+            text = "Cancella storico"; setPadding(dp(7), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, dp(30)))
+        root.addView(footer, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            topMargin = dp(3); bottomMargin = dp(2)
+        })
         setContentView(root)
     }
 
