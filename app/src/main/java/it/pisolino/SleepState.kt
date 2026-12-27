@@ -18,6 +18,7 @@ object SleepState {
     private const val KEY_DIAPER_LAST = "diaper_last"
     private const val NAP_HISTORY_LIMIT = 100
     private const val HISTORY_RETENTION_MS = 48L * 60L * 60L * 1000L
+    private const val DIAPER_TAP_DEBOUNCE_MS = 1_500L
 
     private const val NEXT_EARLY_MS = 90L * 60L * 1000L
     private const val NEXT_LATE_MS = 120L * 60L * 1000L
@@ -84,39 +85,62 @@ object SleepState {
         }
     }
 
-    /** Starts a nap or ends it. Reminder scheduling is shared by the app and Tile. */
+    /** Starts or ends a nap. Kept for the app's single toggle control. */
     fun toggle(context: Context, now: Long = System.currentTimeMillis()): Snapshot {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        cleanupExpiredHistory(prefs, now)
-        val start = prefs.getLong(KEY_START, 0L)
-        if (start == 0L) {
-            prefs.edit().putLong(KEY_START, now).commit()
-            NapReminderScheduler.cancel(context)
+        return if (prefs.getLong(KEY_START, 0L) == 0L) {
+            startNap(context, now)
+            snapshot(context, now)
         } else {
-            val duration = (now - start).coerceAtLeast(0L)
-            val history = loadHistory(prefs, prefs.getLong(KEY_END, 0L), prefs.getLong(KEY_LAST, 0L), now)
-                .toMutableList()
-            history.add(0, NapRecord(start = start, end = now, duration = duration))
-            val historyJson = JSONArray()
-            history.take(NAP_HISTORY_LIMIT).forEach { nap ->
-                historyJson.put(
-                    JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration)
-                )
-            }
-            prefs.edit()
-                .putLong(KEY_START, 0L)
-                .putLong(KEY_END, now)
-                .putLong(KEY_LAST, duration)
-                .putString(KEY_HISTORY, historyJson.toString())
-                .commit()
-            NapReminderScheduler.schedule(context, now)
+            stopNap(context, now)
+            snapshot(context, now)
         }
-        return snapshot(context, now)
+    }
+
+    /** Idempotent start operation for Tile clicks: duplicate requests cannot stop a nap. */
+    fun startNap(context: Context, now: Long = System.currentTimeMillis()) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong(KEY_START, 0L) != 0L) return
+        prefs.edit().putLong(KEY_START, now).apply()
+        NapReminderScheduler.cancel(context)
+    }
+
+    /** Idempotent stop operation for Tile clicks: duplicate requests cannot restart a nap. */
+    fun stopNap(context: Context, now: Long = System.currentTimeMillis()) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val start = prefs.getLong(KEY_START, 0L)
+        if (start == 0L) return
+
+        cleanupExpiredHistory(prefs, now)
+        val duration = (now - start).coerceAtLeast(0L)
+        val history = loadHistory(
+            prefs,
+            prefs.getLong(KEY_END, 0L),
+            prefs.getLong(KEY_LAST, 0L),
+            now
+        ).toMutableList()
+        history.add(0, NapRecord(start = start, end = now, duration = duration))
+        val historyJson = JSONArray()
+        history.take(NAP_HISTORY_LIMIT).forEach { nap ->
+            historyJson.put(
+                JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration)
+            )
+        }
+        prefs.edit()
+            .putLong(KEY_START, 0L)
+            .putLong(KEY_END, now)
+            .putLong(KEY_LAST, duration)
+            .putString(KEY_HISTORY, historyJson.toString())
+            .apply()
+        NapReminderScheduler.schedule(context, now)
     }
 
     fun recordDiaperChange(context: Context, now: Long = System.currentTimeMillis()) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putLong(KEY_DIAPER_LAST, now).commit()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previous = prefs.getLong(KEY_DIAPER_LAST, 0L)
+        // Ignore an immediate duplicate delivery of the same Tile tap.
+        if (previous > 0L && now >= previous && now - previous < DIAPER_TAP_DEBOUNCE_MS) return
+        prefs.edit().putLong(KEY_DIAPER_LAST, now).apply()
     }
 
     /** Deletes completed nap records and last-nap summary, but never stops a running nap. */
@@ -142,7 +166,10 @@ object SleepState {
             records.take(NAP_HISTORY_LIMIT).forEach { nap ->
                 json.put(JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration))
             }
-            prefs.edit().putString(KEY_HISTORY, json.toString()).commit()
+            val cleaned = json.toString()
+            if (cleaned != raw) {
+                prefs.edit().putString(KEY_HISTORY, cleaned).apply()
+            }
         }
         if (lastEnd > 0L && now - lastEnd >= HISTORY_RETENTION_MS) {
             prefs.edit().remove(KEY_END).remove(KEY_LAST).commit()
