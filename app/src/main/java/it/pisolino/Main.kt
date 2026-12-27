@@ -96,7 +96,7 @@ class Main : Activity() {
         }
     }
 
-    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, CLOSE, CHECK }
+    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, BACK, CLOSE, CHECK }
 
     private fun makeRoundButton(icon: AppIcon, description: String, color: Int, iconColor: Int, action: () -> Unit): ImageButton =
         ImageButton(this).apply {
@@ -212,6 +212,13 @@ class Main : Activity() {
                     path.cubicTo(12.8f, 14f, 13.8f, 14.4f, 13.8f, 15.2f)
                     path.cubicTo(13.8f, 16.1f, 12f, 17.1f, 12f, 17.1f)
                     path.cubicTo(12f, 17.1f, 10.2f, 16.1f, 10.2f, 15.2f)
+                    canvas.drawPath(path, paint)
+                }
+                AppIcon.BACK -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(19f, 12f); path.lineTo(5f, 12f)
+                    path.moveTo(5f, 12f); path.lineTo(11f, 6f)
+                    path.moveTo(5f, 12f); path.lineTo(11f, 18f)
                     canvas.drawPath(path, paint)
                 }
                 AppIcon.CLOSE -> {
@@ -341,11 +348,18 @@ class Main : Activity() {
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
-        scrollContent.addView(actionButton("‹  Indietro") { showingAlarmSettings = false; render() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
-
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeRoundButton(
+            AppIcon.BACK,
+            "Indietro",
+            Color.rgb(34, 57, 67),
+            Color.rgb(181, 202, 207)
+        ) { showingAlarmSettings = false; render() },
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                topMargin = dp(3)
+                bottomMargin = dp(2)
+            })
         setContentView(root)
     }
 
@@ -357,17 +371,19 @@ class Main : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        header.addView(makeText(23f, Color.WHITE).apply {
-            text = "‹"
-            background = rounded(Color.rgb(34, 57, 67), 18)
-            setOnClickListener { showingHistory = false; render() }
-        }, LinearLayout.LayoutParams(dp(34), dp(32)))
+        header.addView(makeRoundButton(
+            AppIcon.BACK,
+            "Indietro",
+            Color.rgb(34, 57, 67),
+            Color.rgb(181, 202, 207)
+        ) { showingHistory = false; render() },
+            LinearLayout.LayoutParams(dp(32), dp(32)))
         header.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply {
             text = "Storico"
-        }, LinearLayout.LayoutParams(0, dp(32), 1f))
-        header.addView(LinearLayout(this).apply { },
-            LinearLayout.LayoutParams(dp(34), dp(32)))
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(34)).apply {
+        }, LinearLayout.LayoutParams(-2, dp(32)).apply {
+            marginStart = dp(6)
+        })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(36)).apply {
             topMargin = dp(13)
         })
 
