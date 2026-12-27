@@ -1,12 +1,14 @@
 package it.pisolino
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,12 +25,24 @@ class Main : Activity() {
         super.onCreate(state)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        requestNotificationPermissionIfNeeded()
         render()
     }
 
     override fun onResume() {
         super.onResume()
+        NapReminderScheduler.restore(this)
         render()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+
+        val prefs = getSharedPreferences("notification_permission", MODE_PRIVATE)
+        if (prefs.getBoolean("requested", false)) return
+        prefs.edit().putBoolean("requested", true).commit()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     override fun onBackPressed() {
@@ -158,7 +172,8 @@ class Main : Activity() {
                 text = icon
                 setPadding(0, 0, 0, dp(4))
             })
-            addView(makeText(if (small) 11f else 13f, Color.WHITE, Typeface.NORMAL).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.apply {
+            addView(makeText(if (small) 11f else 13f, Color.WHITE, Typeface.NORMAL).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 text = value
             })
         }
@@ -201,7 +216,7 @@ class Main : Activity() {
                 setPadding(0, dp(24), 0, 0)
             }, LinearLayout.LayoutParams(-1, -2))
         } else {
-            records.forEachIndexed { index, nap ->
+            records.forEach { nap ->
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -236,5 +251,9 @@ class Main : Activity() {
         SleepState.toggle(this)
         TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
         render()
+    }
+
+    companion object {
+        private const val REQUEST_NOTIFICATIONS = 1001
     }
 }

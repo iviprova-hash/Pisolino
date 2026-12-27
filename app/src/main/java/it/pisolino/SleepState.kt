@@ -33,13 +33,10 @@ object SleepState {
         val now: Long = System.currentTimeMillis()
     ) {
         val isRunning: Boolean get() = start != 0L
-
-        // These two times are anchored to the last STOP and never drift afterwards.
         val nextNapEarly: Long get() = if (end == 0L) 0L else end + NEXT_EARLY_MS
         val nextNapLate: Long get() = if (end == 0L) 0L else end + NEXT_LATE_MS
-
-        // This is calculated only when the UI/Tile is requested; no background timer is used.
-        val timeSinceLastNap: Long get() = if (end == 0L || isRunning) 0L else (now - end).coerceAtLeast(0L)
+        val timeSinceLastNap: Long
+            get() = if (end == 0L || isRunning) 0L else (now - end).coerceAtLeast(0L)
 
         // Kept for compatibility with the original stopwatch logic; it is no longer displayed.
         val elapsed: Long
@@ -63,12 +60,14 @@ object SleepState {
         )
     }
 
-    /** Starts a nap or ends it. Every completed nap is appended to the local history. */
+    /** Starts a nap or ends it. Reminder scheduling is shared by the app and Tile. */
     fun toggle(context: Context, now: Long = System.currentTimeMillis()): Snapshot {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val start = prefs.getLong(KEY_START, 0L)
         if (start == 0L) {
-            prefs.edit().putLong(KEY_START, now).apply()
+            // Persist the running state before cancelling alarms, so a racing receiver sees it.
+            prefs.edit().putLong(KEY_START, now).commit()
+            NapReminderScheduler.cancel(context)
         } else {
             val duration = (now - start).coerceAtLeast(0L)
             val history = loadHistory(prefs, prefs.getLong(KEY_END, 0L), prefs.getLong(KEY_LAST, 0L))
@@ -83,12 +82,14 @@ object SleepState {
                         .put("duration", nap.duration)
                 )
             }
+            // Commit the new STOP timestamp before scheduling alarms against it.
             prefs.edit()
                 .putLong(KEY_START, 0L)
                 .putLong(KEY_END, now)
                 .putLong(KEY_LAST, duration)
                 .putString(KEY_HISTORY, historyJson.toString())
-                .apply()
+                .commit()
+            NapReminderScheduler.schedule(context, now)
         }
         return snapshot(context)
     }
@@ -100,7 +101,6 @@ object SleepState {
     ): List<NapRecord> {
         val raw = prefs.getString(KEY_HISTORY, null)
         if (raw.isNullOrBlank()) {
-            // Migrate the most recent nap from the original app version.
             return if (lastEnd > 0L && lastDuration > 0L) {
                 listOf(NapRecord((lastEnd - lastDuration).coerceAtLeast(0L), lastEnd, lastDuration))
             } else {
