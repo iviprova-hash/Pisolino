@@ -49,7 +49,7 @@ class PisolinoTileService : TileService() {
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
-                                height = 48.dp,
+                                height = 48f.dp,
                                 labelContent = { text(buttonLabel.layoutString) }
                             ),
                             width = expand(),
