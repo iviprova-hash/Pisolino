@@ -158,7 +158,7 @@ class Main : Activity() {
                 text = icon
                 setPadding(0, 0, 0, dp(4))
             })
-            addView(makeText(if (small) 11f else 13f, Color.WHITE, Typeface.MEDIUM).apply {
+            addView(makeText(if (small) 11f else 13f, Color.WHITE, Typeface.NORMAL).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.apply {
                 text = value
             })
         }
