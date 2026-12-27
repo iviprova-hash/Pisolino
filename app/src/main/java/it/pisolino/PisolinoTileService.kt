@@ -27,7 +27,7 @@ class PisolinoTileService : TileService() {
             }
 
             val state = SleepState.snapshot(this)
-            val nextNap = if (state.end == 0L) "—" else
+            val nextNap = if (state.end == 0L || state.isRunning) "—" else
                 "${SleepState.formatClock(state.nextNapEarly)} / ${SleepState.formatClock(state.nextNapLate)}"
             val sinceLast = if (state.end == 0L || state.isRunning) "—" else
                 SleepState.formatSince(state.timeSinceLastNap)
