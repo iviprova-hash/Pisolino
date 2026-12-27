@@ -81,7 +81,9 @@ class PisolinoTileService : TileService() {
                             box(
                                 row(
                                     icon(moonIcon, width = 22f.dp, height = 22f.dp),
+                                    spacer(width = 8f.dp),
                                     text(nextNap.layoutString, typography = TITLE_MEDIUM),
+                                    width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                                 ),
                                 width = expand(),
@@ -90,7 +92,9 @@ class PisolinoTileService : TileService() {
                             box(
                                 row(
                                     icon(sunIcon, width = 22f.dp, height = 22f.dp),
+                                    spacer(width = 8f.dp),
                                     text(sinceLast.layoutString, typography = TITLE_MEDIUM),
+                                    width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                                 ),
                                 width = expand(),
@@ -99,7 +103,9 @@ class PisolinoTileService : TileService() {
                             box(
                                 row(
                                     icon(diaperIcon, width = 22f.dp, height = 22f.dp),
+                                    spacer(width = 8f.dp),
                                     text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
+                                    width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                                 ),
                                 width = expand(),
