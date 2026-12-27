@@ -27,13 +27,9 @@ class PisolinoTileService : TileService() {
                 SleepState.toggle(this)
             }
             val state = SleepState.snapshot(this)
-            val elapsed = if (state.start == 0L && state.end == 0L) "--:--" else SleepState.format(state.elapsed)
-            val label = when {
-                state.isRunning -> "Sta dormendo"
-                state.end == 0L -> "Pronto per riposare?"
-                else -> "Sveglio da"
-            }
-            val buttonLabel = if (state.isRunning) "■  STOP" else "▶  START"
+            val statusLabel = if (state.isRunning) "Pisolino in corso" else "Pronto per riposare"
+            val buttonLabel = if (state.isRunning) "■  TERMINA" else "▶  AVVIA PISOLINO"
+            val hint = if (state.isRunning) "Tocca per terminare" else "Tocca per iniziare"
 
             val layout = materialScopeWithResources(
                 this,
@@ -44,8 +40,8 @@ class PisolinoTileService : TileService() {
                     titleSlot = { text("PISOLINO  ·  zZz".layoutString) },
                     mainSlot = {
                         column(
-                            text(label.layoutString, typography = TITLE_MEDIUM),
-                            text(elapsed.layoutString, typography = DISPLAY_SMALL),
+                            text("☾".layoutString, typography = DISPLAY_SMALL),
+                            text(statusLabel.layoutString, typography = TITLE_MEDIUM),
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
@@ -57,12 +53,7 @@ class PisolinoTileService : TileService() {
                         )
                     },
                     bottomSlot = {
-                        text(
-                            if (state.isRunning) "Tocca per terminare".layoutString
-                            else if (state.end != 0L) "Ultimo: ${SleepState.format(state.lastDuration)}".layoutString
-                            else "Il tuo momento di relax".layoutString,
-                            typography = BODY_SMALL
-                        )
+                        text(hint.layoutString, typography = BODY_SMALL)
                     }
                 )
             }
