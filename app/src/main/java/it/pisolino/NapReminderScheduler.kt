@@ -7,14 +7,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import android.provider.Settings
 
 object NapReminderScheduler {
@@ -35,11 +32,11 @@ object NapReminderScheduler {
 
     fun schedule(context: Context, napEnd: Long) {
         cancelAlarms(context)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_NAP_END, napEnd).putBoolean(KEY_DELIVERED_90, false)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putLong(KEY_NAP_END, napEnd).putBoolean(KEY_DELIVERED_90, false)
             .putBoolean(KEY_DELIVERED_120, false).commit()
-        if (!canScheduleExact(context)) return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        if (!canScheduleExact(context)) return
         scheduleOne(context, manager, napEnd, MINUTES_90)
         scheduleOne(context, manager, napEnd, MINUTES_120)
     }
@@ -47,7 +44,8 @@ object NapReminderScheduler {
     fun cancel(context: Context) {
         cancelAlarms(context)
         context.getSystemService(NotificationManager::class.java)?.apply {
-            cancel(NOTIFICATION_90); cancel(NOTIFICATION_120)
+            cancel(NOTIFICATION_90)
+            cancel(NOTIFICATION_120)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_NAP_END).remove(KEY_DELIVERED_90).remove(KEY_DELIVERED_120).commit()
@@ -58,7 +56,10 @@ object NapReminderScheduler {
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         if (napEnd <= 0L) return
         val state = SleepState.snapshot(context)
-        if (state.isRunning || state.end != napEnd) { cancel(context); return }
+        if (state.isRunning || state.end != napEnd) {
+            cancel(context)
+            return
+        }
         if (!canScheduleExact(context)) return
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         restoreOne(context, manager, napEnd, MINUTES_90, KEY_DELIVERED_90)
@@ -67,22 +68,21 @@ object NapReminderScheduler {
 
     fun refreshChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val id = AlarmPreferences.channelId(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.deleteNotificationChannel(id)
-            val mode = AlarmPreferences.mode(context)
-            val sound = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.SOUND_ONLY
-            val vibrate = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.VIBRATE_ONLY
-            val channel = NotificationChannel(id, "Sveglia Pisolino", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Avvisi locali per le finestre del pisolino"
-                setSound(if (sound) AlarmPreferences.selectedUri(context) else null,
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                enableVibration(vibrate)
-                vibrationPattern = longArrayOf(0, 500, 250, 500)
-            }
-            manager.createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channelId = AlarmPreferences.channelId(context)
+        if (manager.getNotificationChannel(channelId) != null) return
+        val mode = AlarmPreferences.mode(context)
+        val sound = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.SOUND_ONLY
+        val vibrate = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.VIBRATE_ONLY
+        val channel = NotificationChannel(channelId, "Sveglia Pisolino", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Avvisi locali per le finestre del pisolino"
+            setSound(if (sound) AlarmPreferences.selectedUri(context) else null,
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            enableVibration(vibrate)
+            vibrationPattern = longArrayOf(0, 500, 250, 500)
         }
+        manager.createNotificationChannel(channel)
     }
 
     private fun scheduleOne(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
@@ -114,7 +114,10 @@ object NapReminderScheduler {
             val code = if (minutes == MINUTES_90) NOTIFICATION_90 else NOTIFICATION_120
             val pending = PendingIntent.getBroadcast(context, code, Intent(context, NapReminderReceiver::class.java),
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-            if (pending != null) { manager.cancel(pending); pending.cancel() }
+            if (pending != null) {
+                manager.cancel(pending)
+                pending.cancel()
+            }
         }
     }
 
@@ -133,8 +136,8 @@ object NapReminderScheduler {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(if (minutes == MINUTES_90) "Possibile prossimo pisolino" else "Finestra del pisolino")
             .setContentText(if (minutes == MINUTES_90) "Sono trascorsi 90 minuti dall'ultimo pisolino." else "Sono trascorse 2 ore dall'ultimo pisolino.")
-            .setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true).setContentIntent(open)
-            .setVisibility(Notification.VISIBILITY_PRIVATE).build()
+            .setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true)
+            .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).build()
         manager.notify(if (minutes == MINUTES_90) NOTIFICATION_90 else NOTIFICATION_120, notification)
         prefs.edit().putBoolean(key, true).commit()
     }
