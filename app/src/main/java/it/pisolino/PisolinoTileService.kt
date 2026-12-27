@@ -5,6 +5,7 @@ import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.layout.basicImage
 import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
@@ -80,7 +81,7 @@ class PisolinoTileService : TileService() {
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             box(
                                 row(
-                                    icon(moonIcon, width = 22f.dp, height = 22f.dp),
+                                    basicImage(moonIcon, width = 22f.dp, height = 22f.dp),
                                     spacer(width = 8f.dp),
                                     text(nextNap.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
@@ -91,7 +92,7 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    icon(sunIcon, width = 22f.dp, height = 22f.dp),
+                                    basicImage(sunIcon, width = 22f.dp, height = 22f.dp),
                                     spacer(width = 8f.dp),
                                     text(sinceLast.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
@@ -102,7 +103,7 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    icon(diaperIcon, width = 22f.dp, height = 22f.dp),
+                                    basicImage(diaperIcon, width = 22f.dp, height = 22f.dp),
                                     spacer(width = 8f.dp),
                                     text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
