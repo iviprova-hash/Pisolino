@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -14,22 +15,21 @@ object SleepState {
     private const val KEY_END = "end"
     private const val KEY_LAST = "last"
     private const val KEY_HISTORY = "history"
+    private const val KEY_DIAPER_LAST = "diaper_last"
     private const val NAP_HISTORY_LIMIT = 100
+    private const val HISTORY_RETENTION_MS = 48L * 60L * 60L * 1000L
 
     private const val NEXT_EARLY_MS = 90L * 60L * 1000L
     private const val NEXT_LATE_MS = 120L * 60L * 1000L
 
-    data class NapRecord(
-        val start: Long,
-        val end: Long,
-        val duration: Long
-    )
+    data class NapRecord(val start: Long, val end: Long, val duration: Long)
 
     data class Snapshot(
         val start: Long,
         val end: Long,
         val lastDuration: Long,
         val history: List<NapRecord>,
+        val diaperLast: Long = 0L,
         val now: Long = System.currentTimeMillis()
     ) {
         val isRunning: Boolean get() = start != 0L
@@ -37,8 +37,6 @@ object SleepState {
         val nextNapLate: Long get() = if (end == 0L) 0L else end + NEXT_LATE_MS
         val timeSinceLastNap: Long
             get() = if (end == 0L || isRunning) 0L else (now - end).coerceAtLeast(0L)
-
-        // Kept for compatibility with the original stopwatch logic; it is no longer displayed.
         val elapsed: Long
             get() = when {
                 isRunning -> (now - start).coerceAtLeast(0L)
@@ -47,8 +45,11 @@ object SleepState {
             }
     }
 
-    fun snapshot(context: Context): Snapshot {
+    fun snapshot(context: Context): Snapshot = snapshot(context, System.currentTimeMillis())
+
+    fun snapshot(context: Context, now: Long): Snapshot {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        cleanupExpiredHistory(prefs, now)
         val start = prefs.getLong(KEY_START, 0L)
         val end = prefs.getLong(KEY_END, 0L)
         val lastDuration = prefs.getLong(KEY_LAST, 0L)
@@ -56,33 +57,50 @@ object SleepState {
             start = start,
             end = end,
             lastDuration = lastDuration,
-            history = loadHistory(prefs, end, lastDuration)
+            history = loadHistory(prefs, end, lastDuration, now),
+            diaperLast = prefs.getLong(KEY_DIAPER_LAST, 0L),
+            now = now
         )
+    }
+
+    /** Sum of sleep overlapping the rolling daily window 07:00–07:00. */
+    fun totalSleepInCurrentWindow(snapshot: Snapshot): Long {
+        val calendar = Calendar.getInstance().apply { timeInMillis = snapshot.now }
+        if (calendar.get(Calendar.HOUR_OF_DAY) < 7) calendar.add(Calendar.DAY_OF_YEAR, -1)
+        calendar.set(Calendar.HOUR_OF_DAY, 7)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        val windowStart = calendar.timeInMillis
+        val windowEnd = windowStart + 24L * 60L * 60L * 1000L
+
+        val intervals = snapshot.history.map { it.start to it.end }.toMutableList()
+        if (snapshot.isRunning) intervals.add(snapshot.start to snapshot.now)
+
+        return intervals.sumOf { (start, end) ->
+            (minOf(end, windowEnd) - maxOf(start, windowStart)).coerceAtLeast(0L)
+        }
     }
 
     /** Starts a nap or ends it. Reminder scheduling is shared by the app and Tile. */
     fun toggle(context: Context, now: Long = System.currentTimeMillis()): Snapshot {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        cleanupExpiredHistory(prefs, now)
         val start = prefs.getLong(KEY_START, 0L)
         if (start == 0L) {
-            // Persist the running state before cancelling alarms, so a racing receiver sees it.
             prefs.edit().putLong(KEY_START, now).commit()
             NapReminderScheduler.cancel(context)
         } else {
             val duration = (now - start).coerceAtLeast(0L)
-            val history = loadHistory(prefs, prefs.getLong(KEY_END, 0L), prefs.getLong(KEY_LAST, 0L))
+            val history = loadHistory(prefs, prefs.getLong(KEY_END, 0L), prefs.getLong(KEY_LAST, 0L), now)
                 .toMutableList()
             history.add(0, NapRecord(start = start, end = now, duration = duration))
             val historyJson = JSONArray()
             history.take(NAP_HISTORY_LIMIT).forEach { nap ->
                 historyJson.put(
-                    JSONObject()
-                        .put("start", nap.start)
-                        .put("end", nap.end)
-                        .put("duration", nap.duration)
+                    JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration)
                 )
             }
-            // Commit the new STOP timestamp before scheduling alarms against it.
             prefs.edit()
                 .putLong(KEY_START, 0L)
                 .putLong(KEY_END, now)
@@ -91,21 +109,56 @@ object SleepState {
                 .commit()
             NapReminderScheduler.schedule(context, now)
         }
-        return snapshot(context)
+        return snapshot(context, now)
+    }
+
+    fun recordDiaperChange(context: Context, now: Long = System.currentTimeMillis()) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_DIAPER_LAST, now).commit()
+    }
+
+    /** Deletes completed nap records and last-nap summary, but never stops a running nap. */
+    fun clearHistory(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().remove(KEY_HISTORY).remove(KEY_END).remove(KEY_LAST).commit()
+        NapReminderScheduler.cancel(context)
+    }
+
+    fun cleanupExpiredHistory(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        cleanupExpiredHistory(prefs, System.currentTimeMillis())
+    }
+
+    private fun cleanupExpiredHistory(prefs: android.content.SharedPreferences, now: Long) {
+        val lastEnd = prefs.getLong(KEY_END, 0L)
+        val lastDuration = prefs.getLong(KEY_LAST, 0L)
+        val records = loadHistory(prefs, lastEnd, lastDuration, now)
+        val raw = prefs.getString(KEY_HISTORY, null)
+        val shouldPersist = raw != null || (lastEnd > 0L && lastDuration > 0L)
+        if (shouldPersist) {
+            val json = JSONArray()
+            records.take(NAP_HISTORY_LIMIT).forEach { nap ->
+                json.put(JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration))
+            }
+            prefs.edit().putString(KEY_HISTORY, json.toString()).commit()
+        }
+        if (lastEnd > 0L && now - lastEnd >= HISTORY_RETENTION_MS) {
+            prefs.edit().remove(KEY_END).remove(KEY_LAST).commit()
+        }
     }
 
     private fun loadHistory(
         prefs: android.content.SharedPreferences,
         lastEnd: Long,
-        lastDuration: Long
+        lastDuration: Long,
+        now: Long
     ): List<NapRecord> {
+        val cutoff = now - HISTORY_RETENTION_MS
         val raw = prefs.getString(KEY_HISTORY, null)
         if (raw.isNullOrBlank()) {
-            return if (lastEnd > 0L && lastDuration > 0L) {
+            return if (lastEnd > 0L && lastDuration > 0L && lastEnd > cutoff) {
                 listOf(NapRecord((lastEnd - lastDuration).coerceAtLeast(0L), lastEnd, lastDuration))
-            } else {
-                emptyList()
-            }
+            } else emptyList()
         }
 
         return try {
@@ -116,7 +169,7 @@ object SleepState {
                     val napStart = item.optLong("start")
                     val napEnd = item.optLong("end")
                     val duration = item.optLong("duration")
-                    if (napStart > 0L && napEnd >= napStart) {
+                    if (napStart > 0L && napEnd >= napStart && napEnd > cutoff) {
                         add(NapRecord(napStart, napEnd, duration.coerceAtLeast(0L)))
                     }
                 }
@@ -134,13 +187,9 @@ object SleepState {
         if (totalMinutes < 1L) return "Appena"
         val hours = totalMinutes / 60L
         val minutes = totalMinutes % 60L
-        return if (hours > 0L && minutes == 0L) {
-            "${hours}h fa"
-        } else if (hours > 0L) {
-            "${hours}h ${minutes}m fa"
-        } else {
-            "${minutes}m fa"
-        }
+        return if (hours > 0L && minutes == 0L) "${hours}h fa"
+        else if (hours > 0L) "${hours}h ${minutes}m fa"
+        else "${minutes}m fa"
     }
 
     fun formatDuration(durationMs: Long): String {
@@ -150,7 +199,6 @@ object SleepState {
         return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
     }
 
-    // Retained from the original stopwatch implementation for compatibility.
     fun format(durationMs: Long): String {
         val seconds = (durationMs / 1_000L).coerceAtLeast(0L)
         return "%d:%02d:%02d".format(seconds / 3_600L, seconds / 60L % 60L, seconds % 60L)
