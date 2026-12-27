@@ -4,18 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
-import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -29,7 +23,6 @@ import java.util.Locale
 class Main : Activity() {
     private var showingHistory = false
     private var showingAlarmSettings = false
-    private var previewRingtone: Ringtone? = null
     private var exactPermissionDialogShown = false
 
     override fun onCreate(state: Bundle?) {
@@ -57,7 +50,7 @@ class Main : Activity() {
 
     override fun onBackPressed() {
         when {
-            showingAlarmSettings -> { showingAlarmSettings = false; stopPreview(); render() }
+            showingAlarmSettings -> { showingAlarmSettings = false; render() }
             showingHistory -> { showingHistory = false; render() }
             else -> super.onBackPressed()
         }
@@ -126,7 +119,7 @@ class Main : Activity() {
             makeRoundButton("▤", "Storico riposini", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
                 showingHistory = true; render()
             },
-            makeRoundButton("♫", "Impostazioni suonerie", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+            makeRoundButton("♫", "Impostazioni sveglia", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
                 showingAlarmSettings = true; render()
             }
         )
@@ -158,7 +151,6 @@ class Main : Activity() {
         }
 
     private fun renderAlarmSettings() {
-        stopPreview()
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "♫  Sveglia" },
             LinearLayout.LayoutParams(-1, dp(34)))
@@ -172,19 +164,6 @@ class Main : Activity() {
                 AlarmPreferences.setMode(this, mode); renderAlarmSettings()
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
         }
-        scrollContent.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
-            text = "Suoneria: ${AlarmPreferences.selectedName(this@Main)}"
-            setPadding(0, dp(8), 0, dp(5))
-        })
-        scrollContent.addView(actionButton("Scegli suono Galaxy Watch") { pickSystemRingtone() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-        scrollContent.addView(actionButton("Importa suoneria personale") { pickCustomRingtone() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-        scrollContent.addView(actionButton("▶  Ascolta anteprima") { previewSelectedSound() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-        scrollContent.addView(actionButton("■  Ferma anteprima") { stopPreview() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-
         val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         scrollContent.addView(makeText(11f, if (notificationsGranted) Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)).apply {
@@ -208,112 +187,12 @@ class Main : Activity() {
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
-        scrollContent.addView(actionButton("‹  Indietro") { showingAlarmSettings = false; stopPreview(); render() },
+        scrollContent.addView(actionButton("‹  Indietro") { showingAlarmSettings = false; render() },
             LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
 
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-    }
-
-    private fun pickSystemRingtone() {
-        val ringtoneManager = RingtoneManager(this).apply {
-            setType(RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
-        }
-        val cursor = ringtoneManager.cursor
-        val choices = mutableListOf<Pair<String, Uri>>()
-        try {
-            while (cursor.moveToNext()) {
-                val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: "Suoneria"
-                ringtoneManager.getRingtoneUri(cursor.position)?.let { choices.add(title to it) }
-            }
-        } finally { cursor.close() }
-        if (choices.isEmpty()) {
-            AlarmPreferences.setSystemUri(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-            renderAlarmSettings()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Suoni disponibili")
-            .setItems(choices.map { it.first }.toTypedArray()) { _, which ->
-                AlarmPreferences.setSystemUri(this, choices[which].second)
-                renderAlarmSettings()
-            }
-            .setNegativeButton("Annulla", null)
-            .show()
-    }
-    private fun pickCustomRingtone() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQUEST_CUSTOM_RINGTONE)
-    }
-
-    @Deprecated("Legacy activity result used for broad Wear OS compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
-        when (requestCode) {
-            REQUEST_SYSTEM_RINGTONE -> {
-                val picked = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-                if (picked != null) AlarmPreferences.setSystemUri(this, picked)
-            }
-            REQUEST_CUSTOM_RINGTONE -> {
-                runCatching {
-                    val displayName = displayName(uri)
-                    val mime = contentResolver.getType(uri) ?: "audio/mpeg"
-                    val values = ContentValues().apply {
-                        put(MediaStore.Audio.Media.DISPLAY_NAME, "Pisolino_${System.currentTimeMillis()}_${displayName}")
-                        put(MediaStore.Audio.Media.MIME_TYPE, mime)
-                        put(MediaStore.Audio.Media.RELATIVE_PATH, "Alarms/Pisolino")
-                        put(MediaStore.Audio.Media.IS_ALARM, 1)
-                        put(MediaStore.Audio.Media.IS_NOTIFICATION, 1)
-                        put(MediaStore.Audio.Media.IS_RINGTONE, 1)
-                    }
-                    val mediaUri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: error("Impossibile importare la suoneria")
-                    try {
-                        contentResolver.openInputStream(uri).use { input ->
-                            requireNotNull(input) { "File audio non leggibile" }
-                            contentResolver.openOutputStream(mediaUri).use { output ->
-                                requireNotNull(output) { "Destinazione audio non disponibile" }
-                                input.copyTo(output)
-                            }
-                        }
-                        AlarmPreferences.setCustom(this, mediaUri, displayName)
-                    } catch (error: Exception) {
-                        contentResolver.delete(mediaUri, null, null)
-                        throw error
-                    }
-                }.onFailure {
-                    AlertDialog.Builder(this).setMessage("Non è stato possibile importare il file audio.")
-                        .setPositiveButton("OK", null).show()
-                }
-            }
-        }
-        renderAlarmSettings()
-    }
-
-    private fun displayName(uri: Uri): String {
-        var name = "Suoneria personalizzata"
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) name = it.getString(0) ?: name
-        }
-        return name
-    }
-
-    private fun previewSelectedSound() {
-        stopPreview()
-        val uri = AlarmPreferences.selectedUri(this) ?: return
-        previewRingtone = RingtoneManager.getRingtone(this, uri)
-        previewRingtone?.play()
-    }
-
-    private fun stopPreview() {
-        runCatching { previewRingtone?.stop() }
-        previewRingtone = null
     }
 
     private fun renderHistory() {
@@ -347,10 +226,10 @@ class Main : Activity() {
         SleepState.toggle(this)
         TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
         render()
-        if (wasRunning) promptExactAlarmPermissionIfNeeded(force = true)
+        if (wasRunning) promptExactAlarmPermissionIfNeeded()
     }
 
-    private fun promptExactAlarmPermissionIfNeeded(force: Boolean = false) {
+    private fun promptExactAlarmPermissionIfNeeded() {
         if (exactPermissionDialogShown || NapReminderScheduler.canScheduleExact(this)) return
         val state = SleepState.snapshot(this)
         if (state.end <= 0L || state.isRunning) return
@@ -366,13 +245,10 @@ class Main : Activity() {
     }
 
     override fun onDestroy() {
-        stopPreview()
         super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 1001
-        private const val REQUEST_SYSTEM_RINGTONE = 1002
-        private const val REQUEST_CUSTOM_RINGTONE = 1003
     }
 }
