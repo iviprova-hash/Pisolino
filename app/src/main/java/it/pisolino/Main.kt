@@ -2,6 +2,7 @@ package it.pisolino
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -200,16 +201,31 @@ class Main : Activity() {
     }
 
     private fun pickSystemRingtone() {
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Scegli suoneria Pisolino")
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmPreferences.systemUri(this@Main))
+        val ringtoneManager = RingtoneManager(this).apply {
+            setType(RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
         }
-        startActivityForResult(intent, REQUEST_SYSTEM_RINGTONE)
+        val cursor = ringtoneManager.cursor
+        val choices = mutableListOf<Pair<String, Uri>>()
+        try {
+            while (cursor.moveToNext()) {
+                val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: "Suoneria"
+                ringtoneManager.getRingtoneUri(cursor.position)?.let { choices.add(title to it) }
+            }
+        } finally { cursor.close() }
+        if (choices.isEmpty()) {
+            AlarmPreferences.setSystemUri(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+            renderAlarmSettings()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Suoni disponibili")
+            .setItems(choices.map { it.first }.toTypedArray()) { _, which ->
+                AlarmPreferences.setSystemUri(this, choices[which].second)
+                renderAlarmSettings()
+            }
+            .setNegativeButton("Annulla", null)
+            .show()
     }
-
     private fun pickCustomRingtone() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
