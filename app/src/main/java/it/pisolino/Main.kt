@@ -28,6 +28,7 @@ class Main : Activity() {
     private var showingHistory = false
     private var showingAlarmSettings = false
     private var previewRingtone: Ringtone? = null
+    private var exactPermissionDialogShown = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -41,6 +42,7 @@ class Main : Activity() {
         super.onResume()
         NapReminderScheduler.restore(this)
         render()
+        promptExactAlarmPermissionIfNeeded()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -311,9 +313,26 @@ class Main : Activity() {
     }
 
     private fun toggleNap() {
+        val wasRunning = SleepState.snapshot(this).isRunning
         SleepState.toggle(this)
         TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
         render()
+        if (wasRunning) promptExactAlarmPermissionIfNeeded(force = true)
+    }
+
+    private fun promptExactAlarmPermissionIfNeeded(force: Boolean = false) {
+        if (exactPermissionDialogShown || NapReminderScheduler.canScheduleExact(this)) return
+        val state = SleepState.snapshot(this)
+        if (state.end <= 0L || state.isRunning) return
+        exactPermissionDialogShown = true
+        AlertDialog.Builder(this)
+            .setTitle("Abilita le sveglie precise")
+            .setMessage("Per ricevere gli avvisi di Pisolino all'orario previsto, autorizza «Sveglie e promemoria» nelle impostazioni.")
+            .setPositiveButton("Apri impostazioni") { _, _ ->
+                runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent()) }
+            }
+            .setNegativeButton("Più tardi", null)
+            .show()
     }
 
     override fun onDestroy() {
