@@ -204,7 +204,7 @@ class Main : Activity() {
         })
         if (!exactGranted) {
             scrollContent.addView(actionButton("Concedi permesso sveglie") {
-                runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent()) }
+                runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent(this@Main)) }
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
