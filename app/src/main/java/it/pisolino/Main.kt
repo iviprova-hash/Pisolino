@@ -300,9 +300,7 @@ class Main : Activity() {
     private fun actionButton(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label; textSize = 12f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(34, 57, 67), 18); minHeight = dp(36)
-            minimumHeight = 0; minimumWidth = 0
-            setPadding(dp(6), 0, dp(6), 0)
+            background = rounded(Color.rgb(34, 57, 67), 18); minHeight = dp(42)
             setOnClickListener { action() }
         }
 
@@ -359,8 +357,11 @@ class Main : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        header.addView(actionButton("‹") { showingHistory = false; render() },
-            LinearLayout.LayoutParams(dp(34), dp(32)))
+        header.addView(makeText(23f, Color.WHITE).apply {
+            text = "‹"
+            background = rounded(Color.rgb(34, 57, 67), 18)
+            setOnClickListener { showingHistory = false; render() }
+        }, LinearLayout.LayoutParams(dp(34), dp(32)))
         header.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply {
             text = "Storico"
         }, LinearLayout.LayoutParams(0, dp(32), 1f))
