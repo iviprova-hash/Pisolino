@@ -55,6 +55,14 @@ class PisolinoTileService : TileService() {
             val diaperElapsed = if (state.diaperLast <= 0L) "—" else
                 SleepState.formatDuration((state.now - state.diaperLast).coerceAtLeast(0L))
 
+            val diaperIcon = ImageResource.Builder()
+                .setAndroidResourceByResId(
+                    AndroidImageResourceByResId.Builder()
+                        .setResourceId(R.drawable.ic_diaper)
+                        .build()
+                )
+                .build()
+
             val babyIcon = ImageResource.Builder()
                 .setAndroidResourceByResId(
                     AndroidImageResourceByResId.Builder()
@@ -83,7 +91,7 @@ class PisolinoTileService : TileService() {
                                 width = expand()
                             ),
                             row(
-                                icon(babyIcon, width = 32f.dp, height = 32f.dp),
+                                icon(diaperIcon, width = 32f.dp, height = 32f.dp),
                                 text(diaperElapsed.layoutString, typography = TITLE_LARGE),
                                 width = expand()
                             ),
