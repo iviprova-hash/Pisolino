@@ -3,6 +3,7 @@ package it.pisolino
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.drawable.ColorDrawable
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -19,6 +20,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.view.Window
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -39,6 +41,8 @@ class Main : Activity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         requestNotificationPermissionIfNeeded()
+        NapHistoryCleanup.schedule(this)
+        SleepState.cleanupExpiredHistory(this)
         render()
     }
 
@@ -93,7 +97,7 @@ class Main : Activity() {
         }
     }
 
-    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN }
+    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, CLOSE, CHECK }
 
     private fun makeRoundButton(icon: AppIcon, description: String, color: Int, iconColor: Int, action: () -> Unit): ImageButton =
         ImageButton(this).apply {
@@ -307,28 +311,87 @@ class Main : Activity() {
 
     private fun renderHistory() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        root.addView(actionButton("‹  Storico") { showingHistory = false; render() },
-            LinearLayout.LayoutParams(-1, dp(42)))
+        val state = SleepState.snapshot(this)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(actionButton("‹ Storico") { showingHistory = false; render() },
+            LinearLayout.LayoutParams(0, dp(38), 1f))
+        header.addView(makeRoundButton(AppIcon.TRASH, "Cancella tutto lo storico",
+            Color.rgb(74, 43, 48), Color.rgb(255, 190, 190)) { confirmClearHistory() },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(7) })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(40)))
+
+        val total = SleepState.totalSleepInCurrentWindow(state)
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(22, 42, 51), 12)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        summary.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "RIPOSO DALLE 07:00"; letterSpacing = 0.06f
+        })
+        summary.addView(makeText(if (compact()) 19f else 21f, Color.rgb(125, 226, 211), Typeface.BOLD).apply {
+            text = SleepState.formatDuration(total)
+        })
+        root.addView(summary, LinearLayout.LayoutParams(-1, dp(if (compact()) 52 else 58)).apply {
+            topMargin = dp(5); bottomMargin = dp(7)
+        })
+
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val records = SleepState.snapshot(this).history
-        if (records.isEmpty()) list.addView(makeText(13f, Color.rgb(181, 202, 207)).apply {
-            text = "Nessun riposino"; setPadding(0, dp(24), 0, 0)
+        val records = state.history
+        if (records.isEmpty()) list.addView(makeText(12f, Color.rgb(181, 202, 207)).apply {
+            text = "Nessun riposino nelle ultime 48 ore"; setPadding(0, dp(20), 0, 0)
         }) else records.forEach { nap ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(9), dp(8), dp(9)); background = rounded(Color.rgb(22, 42, 51), 12)
+                setPadding(dp(8), dp(7), dp(8), dp(7)); background = rounded(Color.rgb(22, 42, 51), 12)
             }
             val date = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(nap.end))
-            item.addView(makeText(12f, Color.WHITE, Typeface.BOLD).apply { text = date; gravity = Gravity.START })
-            item.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
-                text = "${SleepState.formatClock(nap.start)} – ${SleepState.formatClock(nap.end)}   ·   ${SleepState.formatDuration(nap.duration)}"
-                gravity = Gravity.START; setPadding(0, dp(4), 0, 0)
+            item.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply { text = date; gravity = Gravity.START })
+            item.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+                text = "${SleepState.formatClock(nap.start)}–${SleepState.formatClock(nap.end)}  ·  ${SleepState.formatDuration(nap.duration)}"
+                gravity = Gravity.START; setPadding(0, dp(3), 0, 0)
             })
-            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
         root.addView(ScrollView(this).apply { isFillViewport = true; addView(list) },
             LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    private fun confirmClearHistory() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        content.addView(makeText(14f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Cancellare tutto lo storico?"
+        })
+        content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
+            text = "Il pisolino in corso non verrà interrotto."
+            setPadding(0, dp(7), 0, dp(12))
+        })
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val dialog = AlertDialog.Builder(this).setView(content).create()
+        controls.addView(makeRoundButton(AppIcon.CLOSE, "Annulla", Color.rgb(55, 62, 70),
+            Color.WHITE) { dialog.dismiss() }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        controls.addView(makeRoundButton(AppIcon.CHECK, "Conferma cancellazione",
+            Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
+            SleepState.clearHistory(this)
+            TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
+            dialog.dismiss()
+            renderHistory()
+        }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(24) })
+        content.addView(controls)
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(14, 30, 39)))
     }
 
     private fun toggleNap() {
