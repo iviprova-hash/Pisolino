@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -14,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -259,8 +261,36 @@ class Main : Activity() {
                 if (picked != null) AlarmPreferences.setSystemUri(this, picked)
             }
             REQUEST_CUSTOM_RINGTONE -> {
-                runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                AlarmPreferences.setCustom(this, uri, displayName(uri))
+                runCatching {
+                    val displayName = displayName(uri)
+                    val mime = contentResolver.getType(uri) ?: "audio/mpeg"
+                    val values = ContentValues().apply {
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, "Pisolino_\${System.currentTimeMillis()}_\${displayName}")
+                        put(MediaStore.Audio.Media.MIME_TYPE, mime)
+                        put(MediaStore.Audio.Media.RELATIVE_PATH, "Alarms/Pisolino")
+                        put(MediaStore.Audio.Media.IS_ALARM, 1)
+                        put(MediaStore.Audio.Media.IS_NOTIFICATION, 1)
+                        put(MediaStore.Audio.Media.IS_RINGTONE, 1)
+                    }
+                    val mediaUri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: error("Impossibile importare la suoneria")
+                    try {
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { "File audio non leggibile" }
+                            contentResolver.openOutputStream(mediaUri).use { output ->
+                                requireNotNull(output) { "Destinazione audio non disponibile" }
+                                input.copyTo(output)
+                            }
+                        }
+                        AlarmPreferences.setCustom(this, mediaUri, displayName)
+                    } catch (error: Exception) {
+                        contentResolver.delete(mediaUri, null, null)
+                        throw error
+                    }
+                }.onFailure {
+                    AlertDialog.Builder(this).setMessage("Non è stato possibile importare il file audio.")
+                        .setPositiveButton("OK", null).show()
+                }
             }
         }
         renderAlarmSettings()
