@@ -181,6 +181,18 @@ class Main : Activity() {
         scrollContent.addView(actionButton("■  Ferma anteprima") { stopPreview() },
             LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
 
+        val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        scrollContent.addView(makeText(11f, if (notificationsGranted) Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)).apply {
+            text = if (notificationsGranted) "✓ Notifiche autorizzate" else "Permesso notifiche necessario"
+            setPadding(0, dp(8), 0, dp(5))
+        })
+        if (!notificationsGranted) {
+            scrollContent.addView(actionButton("Abilita notifiche") {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+        }
+
         val exactGranted = NapReminderScheduler.canScheduleExact(this)
         scrollContent.addView(makeText(11f, if (exactGranted) Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)).apply {
             text = if (exactGranted) "✓ Sveglie esatte autorizzate" else "Permesso sveglie e promemoria necessario"
