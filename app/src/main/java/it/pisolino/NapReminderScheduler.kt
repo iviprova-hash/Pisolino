@@ -171,5 +171,9 @@ class NapReminderReceiver : BroadcastReceiver() {
 }
 
 class NapReminderRestoreReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { NapReminderScheduler.restore(context) }
+    override fun onReceive(context: Context, intent: Intent) {
+        NapReminderScheduler.restore(context)
+        NapHistoryCleanup.schedule(context)
+        SleepState.cleanupExpiredHistory(context)
+    }
 }
