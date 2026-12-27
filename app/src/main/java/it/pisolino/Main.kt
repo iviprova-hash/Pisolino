@@ -238,7 +238,7 @@ class Main : Activity() {
             .setTitle("Abilita le sveglie precise")
             .setMessage("Per ricevere gli avvisi di Pisolino all'orario previsto, autorizza «Sveglie e promemoria» nelle impostazioni.")
             .setPositiveButton("Apri impostazioni") { _, _ ->
-                runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent()) }
+                runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent(this@Main)) }
             }
             .setNegativeButton("Più tardi", null)
             .show()
