@@ -6,11 +6,11 @@ import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.layout.column
+import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.material3.Typography.BODY_MEDIUM
 import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.button
-import androidx.wear.protolayout.material3.buttonGroup
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.protolayout.material3.primaryLayout
@@ -38,8 +38,11 @@ class PisolinoTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
+            // Tile events may be delivered more than once. Start/stop are deliberately
+            // separate idempotent operations, so a duplicate tap cannot toggle twice.
             when (requestParams.currentState.lastClickableId) {
-                TOGGLE_ID -> SleepState.toggle(this)
+                START_ID -> SleepState.startNap(this)
+                STOP_ID -> SleepState.stopNap(this)
                 DIAPER_ID -> SleepState.recordDiaperChange(this)
             }
 
@@ -53,10 +56,10 @@ class PisolinoTileService : TileService() {
             val diaperElapsed = if (state.diaperLast <= 0L) "—" else
                 SleepState.formatDuration((state.now - state.diaperLast).coerceAtLeast(0L))
 
-            val diaperIcon = ImageResource.Builder()
+            val babyIcon = ImageResource.Builder()
                 .setAndroidResourceByResId(
                     AndroidImageResourceByResId.Builder()
-                        .setResourceId(R.drawable.ic_diaper)
+                        .setResourceId(R.drawable.ic_baby_face)
                         .build()
                 )
                 .build()
@@ -70,37 +73,41 @@ class PisolinoTileService : TileService() {
                     mainSlot = {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
-                            text("☾  $nextNap".layoutString, typography = BODY_MEDIUM),
-                            text("☀  $sinceLast".layoutString, typography = BODY_MEDIUM),
-                            buttonGroup(
-                                width = expand(),
-                                height = 42f.dp,
-                                spacing = 7f
-                            ) {
-                                buttonGroupItem {
-                                    button(
-                                        onClick = clickable(action = loadAction(), id = TOGGLE_ID),
-                                        width = weight(1.15f),
-                                        height = 42f.dp,
-                                        labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
-                                    )
-                                }
-                                buttonGroupItem {
-                                    button(
-                                        onClick = clickable(action = loadAction(), id = DIAPER_ID),
-                                        width = weight(1f),
-                                        height = 42f.dp,
-                                        iconContent = {
-                                            icon(
-                                                diaperIcon,
-                                                width = 18f.dp,
-                                                height = 18f.dp
-                                            )
-                                        },
-                                        labelContent = { text(diaperElapsed.layoutString, typography = BODY_MEDIUM) }
-                                    )
-                                }
-                            },
+                            row(
+                                text("☾".layoutString, typography = TITLE_LARGE),
+                                text(nextNap.layoutString, typography = TITLE_MEDIUM),
+                                width = expand()
+                            ),
+                            row(
+                                text("☀".layoutString, typography = TITLE_LARGE),
+                                text(sinceLast.layoutString, typography = TITLE_MEDIUM),
+                                width = expand()
+                            ),
+                            row(
+                                icon(babyIcon, width = 28f.dp, height = 28f.dp),
+                                text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
+                                width = expand()
+                            ),
+                            row(
+                                button(
+                                    onClick = clickable(
+                                        action = loadAction(),
+                                        id = if (state.isRunning) STOP_ID else START_ID
+                                    ),
+                                    width = 54f.dp,
+                                    height = 54f.dp,
+                                    labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
+                                ),
+                                button(
+                                    onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                                    width = 54f.dp,
+                                    height = 54f.dp,
+                                    iconContent = {
+                                        icon(babyIcon, width = 30f.dp, height = 30f.dp)
+                                    }
+                                ),
+                                width = expand()
+                            ),
                             width = expand(),
                             height = expand()
                         )
@@ -115,7 +122,8 @@ class PisolinoTileService : TileService() {
     )
 
     companion object {
-        private const val TOGGLE_ID = "toggle_sleep"
+        private const val START_ID = "start_sleep"
+        private const val STOP_ID = "stop_sleep"
         private const val DIAPER_ID = "record_diaper"
     }
 }
