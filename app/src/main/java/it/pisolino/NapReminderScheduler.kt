@@ -32,6 +32,10 @@ object NapReminderScheduler {
 
     fun schedule(context: Context, napEnd: Long) {
         cancelAlarms(context)
+        context.getSystemService(NotificationManager::class.java)?.apply {
+            cancel(NOTIFICATION_90)
+            cancel(NOTIFICATION_120)
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().putLong(KEY_NAP_END, napEnd).putBoolean(KEY_DELIVERED_90, false)
             .putBoolean(KEY_DELIVERED_120, false).commit()
