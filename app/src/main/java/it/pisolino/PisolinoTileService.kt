@@ -57,10 +57,8 @@ class PisolinoTileService : TileService() {
                     mainSlot = {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
-                            text("☾".layoutString, typography = TITLE_LARGE),
-                            text(nextNap.layoutString, typography = BODY_MEDIUM),
-                            text("☀".layoutString, typography = TITLE_LARGE),
-                            text(sinceLast.layoutString, typography = BODY_MEDIUM),
+                            text("☾  $nextNap".layoutString, typography = BODY_MEDIUM),
+                            text("☀  $sinceLast".layoutString, typography = BODY_MEDIUM),
                             button(
                                 onClick = clickable(action = loadAction(), id = DIAPER_ID),
                                 width = expand(),
