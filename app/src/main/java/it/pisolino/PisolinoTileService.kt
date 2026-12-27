@@ -1,8 +1,8 @@
 package it.pisolino
 
 import androidx.wear.protolayout.DimensionBuilders.expand
-import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.Typography.BODY_SMALL
 import androidx.wear.protolayout.material3.Typography.DISPLAY_SMALL
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
@@ -11,6 +11,8 @@ import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.modifiers.clickable
+import androidx.wear.protolayout.modifiers.loadAction
+import androidx.wear.protolayout.types.dp
 import androidx.wear.protolayout.types.layoutString
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileService
@@ -20,7 +22,7 @@ import com.google.common.util.concurrent.Futures
 class PisolinoTileService : TileService() {
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            // A LoadAction re-enters onTileRequest with the clickable ID.
+            // A Tile click requests a new layout and includes the clickable ID in state.
             if (requestParams.currentState.lastClickableId == TOGGLE_ID) {
                 SleepState.toggle(this)
             }
@@ -45,9 +47,9 @@ class PisolinoTileService : TileService() {
                             text(label.layoutString, typography = TITLE_MEDIUM),
                             text(elapsed.layoutString, typography = DISPLAY_SMALL),
                             button(
-                                onClick = clickable(id = TOGGLE_ID, action = androidx.wear.protolayout.ActionBuilders.loadAction()),
+                                onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
-                                height = expand(),
+                                height = 48.dp,
                                 labelContent = { text(buttonLabel.layoutString) }
                             ),
                             width = expand(),
