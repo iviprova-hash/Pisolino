@@ -75,16 +75,28 @@ object NapReminderScheduler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channelId = AlarmPreferences.channelId(context)
         if (manager.getNotificationChannel(channelId) != null) return
+
         val mode = AlarmPreferences.mode(context)
-        val sound = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.SOUND_ONLY
-        val vibrate = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE || mode == AlarmPreferences.Mode.VIBRATE_ONLY
-        val channel = NotificationChannel(channelId, "Sveglia Pisolino", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Avvisi locali per le finestre del pisolino"
-            setSound(if (sound) AlarmPreferences.selectedUri(context) else null,
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            enableVibration(vibrate)
-            vibrationPattern = longArrayOf(0, 500, 250, 500)
+        val soundEnabled = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE ||
+            mode == AlarmPreferences.Mode.SOUND_ONLY
+        val vibrationEnabled = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE ||
+            mode == AlarmPreferences.Mode.VIBRATE_ONLY
+
+        val channel = NotificationChannel(
+            channelId,
+            "Sveglia Pisolino",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Promemoria locali per i pisolini"
+            setSound(
+                if (soundEnabled) AlarmPreferences.defaultAlarmUri() else null,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            enableVibration(vibrationEnabled)
+            vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
         }
         manager.createNotificationChannel(channel)
     }
