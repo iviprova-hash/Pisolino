@@ -1,13 +1,15 @@
 package it.pisolino
 
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
-import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
+import androidx.wear.protolayout.material3.Shapes
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -37,8 +39,7 @@ class PisolinoTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            // Tile events may be delivered more than once. Start/stop are deliberately
-            // separate idempotent operations, so a duplicate tap cannot toggle twice.
+            // Keep the three actions distinct: duplicate deliveries cannot invert sleep state.
             when (requestParams.currentState.lastClickableId) {
                 START_ID -> SleepState.startNap(this)
                 STOP_ID -> SleepState.stopNap(this)
@@ -51,25 +52,23 @@ class PisolinoTileService : TileService() {
             val sinceLast = if (state.end == 0L || state.isRunning) "—" else
                 SleepState.formatSince(state.timeSinceLastNap)
             val status = if (state.isRunning) "Dorme" else "Sveglio"
-            val action = if (state.isRunning) "■" else "▶"
             val diaperElapsed = if (state.diaperLast <= 0L) "—" else
                 SleepState.formatDuration((state.now - state.diaperLast).coerceAtLeast(0L))
 
-            val diaperIcon = ImageResource.Builder()
-                .setAndroidResourceByResId(
-                    AndroidImageResourceByResId.Builder()
-                        .setResourceId(R.drawable.ic_diaper)
-                        .build()
-                )
-                .build()
+            fun imageResource(resourceId: Int): ImageResource =
+                ImageResource.Builder()
+                    .setAndroidResourceByResId(
+                        AndroidImageResourceByResId.Builder()
+                            .setResourceId(resourceId)
+                            .build()
+                    )
+                    .build()
 
-            val babyIcon = ImageResource.Builder()
-                .setAndroidResourceByResId(
-                    AndroidImageResourceByResId.Builder()
-                        .setResourceId(R.drawable.ic_baby_face)
-                        .build()
-                )
-                .build()
+            val moonIcon = imageResource(R.drawable.ic_moon)
+            val sunIcon = imageResource(R.drawable.ic_sun)
+            val diaperIcon = imageResource(R.drawable.ic_diaper)
+            val playIcon = imageResource(if (state.isRunning) R.drawable.ic_stop else R.drawable.ic_play)
+            val babyIcon = imageResource(R.drawable.ic_baby_face)
 
             val layout = materialScopeWithResources(
                 this,
@@ -80,48 +79,70 @@ class PisolinoTileService : TileService() {
                     mainSlot = {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
-                            row(
-                                text("☾".layoutString, typography = TITLE_LARGE),
-                                text(nextNap.layoutString, typography = TITLE_LARGE),
-                                width = expand()
+                            box(
+                                row(
+                                    icon(moonIcon, width = 22f.dp, height = 22f.dp),
+                                    text(nextNap.layoutString, typography = TITLE_MEDIUM),
+                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                ),
+                                width = expand(),
+                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                             ),
-                            row(
-                                text("☀".layoutString, typography = TITLE_LARGE),
-                                text(sinceLast.layoutString, typography = TITLE_LARGE),
-                                width = expand()
+                            box(
+                                row(
+                                    icon(sunIcon, width = 22f.dp, height = 22f.dp),
+                                    text(sinceLast.layoutString, typography = TITLE_MEDIUM),
+                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                ),
+                                width = expand(),
+                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                             ),
-                            row(
-                                icon(diaperIcon, width = 32f.dp, height = 32f.dp),
-                                text(diaperElapsed.layoutString, typography = TITLE_LARGE),
-                                width = expand()
+                            box(
+                                row(
+                                    icon(diaperIcon, width = 22f.dp, height = 22f.dp),
+                                    text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
+                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                ),
+                                width = expand(),
+                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                             ),
-                            spacer(height = 14f.dp),
-                            row(
-                                iconButton(
-                                    onClick = clickable(
-                                        action = loadAction(),
-                                        id = if (state.isRunning) STOP_ID else START_ID
+                            spacer(height = 8f.dp),
+                            box(
+                                row(
+                                    iconButton(
+                                        onClick = clickable(
+                                            action = loadAction(),
+                                            id = if (state.isRunning) STOP_ID else START_ID
+                                        ),
+                                        width = 52f.dp,
+                                        height = 52f.dp,
+                                        shape = Shapes.full,
+                                        iconContent = {
+                                            icon(playIcon, width = 22f.dp, height = 22f.dp)
+                                        }
                                     ),
-                                    width = 58f.dp,
-                                    height = 58f.dp,
-                                    iconContent = { text(action.layoutString, typography = TITLE_LARGE) }
+                                    iconButton(
+                                        onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                                        width = 52f.dp,
+                                        height = 52f.dp,
+                                        shape = Shapes.full,
+                                        iconContent = {
+                                            icon(babyIcon, width = 24f.dp, height = 24f.dp)
+                                        }
+                                    ),
+                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                                 ),
-                                iconButton(
-                                    onClick = clickable(action = loadAction(), id = DIAPER_ID),
-                                    width = 58f.dp,
-                                    height = 58f.dp,
-                                    iconContent = {
-                                        icon(babyIcon, width = 34f.dp, height = 34f.dp)
-                                    }
-                                ),
-                                width = expand()
+                                width = expand(),
+                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                             ),
                             width = expand(),
-                            height = expand()
+                            height = expand(),
+                            horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                         )
                     }
                 )
             }
+
             TileBuilders.Tile.Builder()
                 .setTileTimeline(Timeline.fromLayoutElement(layout))
                 .setFreshnessIntervalMillis(30 * 60 * 1000L)
