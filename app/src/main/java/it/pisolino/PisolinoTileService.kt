@@ -5,7 +5,6 @@ import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
-import androidx.wear.protolayout.layout.basicImage
 import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
@@ -18,6 +17,7 @@ import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.loadAction
+import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.dp
 import androidx.wear.protolayout.types.layoutString
 import androidx.wear.tiles.EventBuilders
@@ -81,7 +81,7 @@ class PisolinoTileService : TileService() {
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             box(
                                 row(
-                                    basicImage(moonIcon, width = 22f.dp, height = 22f.dp),
+                                    icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())),
                                     spacer(width = 8f.dp),
                                     text(nextNap.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
@@ -92,7 +92,7 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    basicImage(sunIcon, width = 22f.dp, height = 22f.dp),
+                                    icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())),
                                     spacer(width = 8f.dp),
                                     text(sinceLast.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
@@ -103,7 +103,7 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    basicImage(diaperIcon, width = 22f.dp, height = 22f.dp),
+                                    icon(diaperIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())),
                                     spacer(width = 8f.dp),
                                     text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
