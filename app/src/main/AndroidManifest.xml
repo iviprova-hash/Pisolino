@@ -10,6 +10,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
         <receiver android:name=".NapReminderReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".NapHistoryCleanupReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapReminderRestoreReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
