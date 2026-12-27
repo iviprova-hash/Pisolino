@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,11 +32,11 @@ class Main : Activity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
 
+        val compact = resources.configuration.screenWidthDp < 200
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            // Keep the content inside the central safe area of a 40 mm circular display.
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(if (compact) 9 else 12), dp(if (compact) 7 else 10), dp(if (compact) 9 else 12), dp(if (compact) 7 else 10))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(8, 17, 25), Color.rgb(14, 30, 39))
@@ -46,47 +45,50 @@ class Main : Activity() {
 
         val icon = TextView(this).apply {
             text = "☾  zZz"
-            textSize = if (resources.configuration.screenWidthDp < 200) 20f else 22f
+            textSize = if (compact) 18f else 22f
             setTextColor(Color.rgb(125, 226, 211))
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            includeFontPadding = false
         }
-        val compact = resources.configuration.screenWidthDp < 200
-        headline = makeText(if (compact) 12f else 13f, Color.rgb(181, 202, 207), Typeface.MEDIUM).apply {
+        headline = makeText(if (compact) 11f else 13f, Color.rgb(181, 202, 207), Typeface.NORMAL).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        timer = makeText(if (compact) 29f else 32f, Color.WHITE, Typeface.BOLD).apply {
+        timer = makeText(if (compact) 26f else 32f, Color.WHITE, Typeface.BOLD).apply {
             letterSpacing = -0.03f
-            setPadding(0, dp(5), 0, dp(5))
+            setPadding(0, dp(3), 0, dp(3))
+            maxLines = 1
+            includeFontPadding = false
         }
-        detail = makeText(if (compact) 10f else 11f, Color.rgb(142, 169, 178), Typeface.NORMAL).apply {
+        detail = makeText(if (compact) 9f else 11f, Color.rgb(142, 169, 178), Typeface.NORMAL).apply {
             maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         action = Button(this).apply {
-            textSize = if (compact) 13f else 14f
+            textSize = if (compact) 12f else 14f
             maxLines = 1
             includeFontPadding = false
             isAllCaps = false
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.rgb(4, 25, 28))
             background = rounded(Color.rgb(125, 226, 211), dp(28))
-            minHeight = dp(44)
+            minHeight = dp(if (compact) 40 else 44)
             minimumWidth = 0
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(dp(7), 0, dp(7), 0)
             contentDescription = "Avvia o termina il pisolino"
             setOnClickListener { toggleNap() }
         }
 
         root.addView(icon, centered())
-        root.addView(headline, centered(dp(8)))
+        root.addView(headline, centered(dp(if (compact) 4 else 8)))
         root.addView(timer, centered(dp(2)))
-        val buttonWidth = (resources.configuration.screenWidthDp * 0.72f).toInt().coerceIn(112, 168)
-        root.addView(action, LinearLayout.LayoutParams(dp(buttonWidth), dp(46)).apply {
+        val buttonWidth = (resources.configuration.screenWidthDp * if (compact) 0.70f else 0.72f).toInt().coerceIn(108, 168)
+        root.addView(action, LinearLayout.LayoutParams(dp(buttonWidth), dp(if (compact) 42 else 46)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(8)
+            topMargin = dp(if (compact) 5 else 8)
         })
-        root.addView(detail, centered(dp(8)))
+        root.addView(detail, centered(dp(if (compact) 4 else 8)))
         setContentView(root)
     }
 
