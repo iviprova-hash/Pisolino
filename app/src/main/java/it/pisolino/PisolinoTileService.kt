@@ -1,7 +1,6 @@
 package it.pisolino
 
 import androidx.wear.protolayout.DimensionBuilders.expand
-import androidx.wear.protolayout.DimensionBuilders.weight
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
@@ -12,6 +11,7 @@ import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.button
 import androidx.wear.protolayout.material3.icon
+import androidx.wear.protolayout.material3.iconButton
 import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
@@ -75,41 +75,43 @@ class PisolinoTileService : TileService() {
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             row(
                                 text("☾".layoutString, typography = TITLE_LARGE),
-                                text(nextNap.layoutString, typography = TITLE_MEDIUM),
+                                text(nextNap.layoutString, typography = TITLE_LARGE),
                                 width = expand()
                             ),
                             row(
                                 text("☀".layoutString, typography = TITLE_LARGE),
-                                text(sinceLast.layoutString, typography = TITLE_MEDIUM),
+                                text(sinceLast.layoutString, typography = TITLE_LARGE),
                                 width = expand()
                             ),
                             row(
-                                icon(babyIcon, width = 28f.dp, height = 28f.dp),
-                                text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
-                                width = expand()
-                            ),
-                            row(
-                                button(
-                                    onClick = clickable(
-                                        action = loadAction(),
-                                        id = if (state.isRunning) STOP_ID else START_ID
-                                    ),
-                                    width = 54f.dp,
-                                    height = 54f.dp,
-                                    labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
-                                ),
-                                button(
-                                    onClick = clickable(action = loadAction(), id = DIAPER_ID),
-                                    width = 54f.dp,
-                                    height = 54f.dp,
-                                    iconContent = {
-                                        icon(babyIcon, width = 30f.dp, height = 30f.dp)
-                                    }
-                                ),
+                                icon(babyIcon, width = 32f.dp, height = 32f.dp),
+                                text(diaperElapsed.layoutString, typography = TITLE_LARGE),
                                 width = expand()
                             ),
                             width = expand(),
                             height = expand()
+                        )
+                    },
+                    bottomSlot = {
+                        row(
+                            button(
+                                onClick = clickable(
+                                    action = loadAction(),
+                                    id = if (state.isRunning) STOP_ID else START_ID
+                                ),
+                                width = 58f.dp,
+                                height = 58f.dp,
+                                labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
+                            ),
+                            iconButton(
+                                onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                                width = 58f.dp,
+                                height = 58f.dp,
+                                iconContent = {
+                                    icon(babyIcon, width = 34f.dp, height = 34f.dp)
+                                }
+                            ),
+                            width = expand()
                         )
                     }
                 )
