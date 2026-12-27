@@ -20,7 +20,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
-import android.view.Window
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -184,6 +183,33 @@ class Main : Activity() {
                         canvas.drawLine(x1, y1, x2, y2, paint)
                     }
                 }
+                AppIcon.TRASH -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawLine(5f, 7f, 19f, 7f, paint)
+                    canvas.drawLine(9f, 4f, 15f, 4f, paint)
+                    canvas.drawRoundRect(RectF(7f, 8f, 17f, 21f), 1.5f, 1.5f, paint)
+                    canvas.drawLine(10f, 11f, 10f, 18f, paint)
+                    canvas.drawLine(14f, 11f, 14f, 18f, paint)
+                }
+                AppIcon.DIAPER -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(4f, 7f); path.lineTo(20f, 7f); path.lineTo(18f, 18f)
+                    path.quadTo(12f, 23f, 6f, 18f); path.close()
+                    canvas.drawPath(path, paint)
+                    canvas.drawLine(4f, 7f, 8f, 12f, paint)
+                    canvas.drawLine(20f, 7f, 16f, 12f, paint)
+                    canvas.drawLine(8f, 12f, 16f, 12f, paint)
+                }
+                AppIcon.CLOSE -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawLine(6f, 6f, 18f, 18f, paint)
+                    canvas.drawLine(18f, 6f, 6f, 18f, paint)
+                }
+                AppIcon.CHECK -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(4f, 12f); path.lineTo(9f, 17f); path.lineTo(20f, 6f)
+                    canvas.drawPath(path, paint)
+                }
             }
             paint.style = Paint.Style.STROKE
             canvas.restoreToCount(save)
@@ -331,7 +357,7 @@ class Main : Activity() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         summary.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "RIPOSO DALLE 07:00"; letterSpacing = 0.06f
+            text = "TOTALE 24H · 07:00–07:00"; letterSpacing = 0.06f
         })
         summary.addView(makeText(if (compact()) 19f else 21f, Color.rgb(125, 226, 211), Typeface.BOLD).apply {
             text = SleepState.formatDuration(total)
