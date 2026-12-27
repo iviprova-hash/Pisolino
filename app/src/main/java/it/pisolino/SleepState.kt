@@ -72,7 +72,9 @@ object SleepState {
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
         val windowStart = calendar.timeInMillis
-        val windowEnd = windowStart + 24L * 60L * 60L * 1000L
+        val endCalendar = calendar.clone() as Calendar
+        endCalendar.add(Calendar.DAY_OF_YEAR, 1)
+        val windowEnd = endCalendar.timeInMillis
 
         val intervals = snapshot.history.map { it.start to it.end }.toMutableList()
         if (snapshot.isRunning) intervals.add(snapshot.start to snapshot.now)
