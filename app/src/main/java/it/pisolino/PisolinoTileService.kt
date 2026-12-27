@@ -1,12 +1,17 @@
 package it.pisolino
 
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.DimensionBuilders.weight
+import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
+import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.Typography.BODY_MEDIUM
 import androidx.wear.protolayout.material3.Typography.TITLE_LARGE
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.button
+import androidx.wear.protolayout.material3.buttonGroup
+import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
@@ -48,6 +53,14 @@ class PisolinoTileService : TileService() {
             val diaperElapsed = if (state.diaperLast <= 0L) "—" else
                 SleepState.formatDuration((state.now - state.diaperLast).coerceAtLeast(0L))
 
+            val diaperIcon = ImageResource.Builder()
+                .setAndroidResourceByResId(
+                    AndroidImageResourceByResId.Builder()
+                        .setResourceId(R.drawable.ic_diaper)
+                        .build()
+                )
+                .build()
+
             val layout = materialScopeWithResources(
                 this,
                 requestParams.scope,
@@ -59,18 +72,35 @@ class PisolinoTileService : TileService() {
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             text("☾  $nextNap".layoutString, typography = BODY_MEDIUM),
                             text("☀  $sinceLast".layoutString, typography = BODY_MEDIUM),
-                            button(
-                                onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                            buttonGroup(
                                 width = expand(),
-                                height = 40f.dp,
-                                labelContent = { text("🩲  $diaperElapsed".layoutString, typography = BODY_MEDIUM) }
-                            ),
-                            button(
-                                onClick = clickable(action = loadAction(), id = TOGGLE_ID),
-                                width = expand(),
-                                height = 48f.dp,
-                                labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
-                            ),
+                                height = 42f.dp,
+                                spacing = 7f
+                            ) {
+                                buttonGroupItem {
+                                    button(
+                                        onClick = clickable(action = loadAction(), id = TOGGLE_ID),
+                                        width = weight(1.15f),
+                                        height = 42f.dp,
+                                        labelContent = { text(action.layoutString, typography = TITLE_LARGE) }
+                                    )
+                                }
+                                buttonGroupItem {
+                                    button(
+                                        onClick = clickable(action = loadAction(), id = DIAPER_ID),
+                                        width = weight(1f),
+                                        height = 42f.dp,
+                                        iconContent = {
+                                            icon(
+                                                diaperIcon,
+                                                width = 18f.dp,
+                                                height = 18f.dp
+                                            )
+                                        },
+                                        labelContent = { text(diaperElapsed.layoutString, typography = BODY_MEDIUM) }
+                                    )
+                                }
+                            },
                             width = expand(),
                             height = expand()
                         )
