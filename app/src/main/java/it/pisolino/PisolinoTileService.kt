@@ -22,14 +22,17 @@ import com.google.common.util.concurrent.Futures
 class PisolinoTileService : TileService() {
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            // A Tile click requests a new layout and includes the clickable ID in state.
             if (requestParams.currentState.lastClickableId == TOGGLE_ID) {
                 SleepState.toggle(this)
             }
+
             val state = SleepState.snapshot(this)
-            val statusLabel = if (state.isRunning) "Pisolino in corso" else "Pronto per riposare"
-            val buttonLabel = if (state.isRunning) "■  TERMINA" else "▶  AVVIA PISOLINO"
-            val hint = if (state.isRunning) "Tocca per terminare" else "Tocca per iniziare"
+            val nextNap = if (state.end == 0L) "—" else
+                "${SleepState.formatClock(state.nextNapEarly)} / ${SleepState.formatClock(state.nextNapLate)}"
+            val sinceLast = if (state.end == 0L || state.isRunning) "—" else
+                SleepState.formatSince(state.timeSinceLastNap)
+            val status = if (state.isRunning) "Dorme" else "Sveglio"
+            val action = if (state.isRunning) "■" else "▶"
 
             val layout = materialScopeWithResources(
                 this,
@@ -37,23 +40,20 @@ class PisolinoTileService : TileService() {
                 requestParams.deviceConfiguration
             ) {
                 primaryLayout(
-                    titleSlot = { text("PISOLINO  ·  zZz".layoutString) },
                     mainSlot = {
                         column(
-                            text("☾".layoutString, typography = DISPLAY_SMALL),
-                            text(statusLabel.layoutString, typography = TITLE_MEDIUM),
+                            text(status.layoutString, typography = TITLE_MEDIUM),
+                            text("☾  $nextNap".layoutString, typography = BODY_SMALL),
+                            text("☀  $sinceLast".layoutString, typography = BODY_SMALL),
                             button(
                                 onClick = clickable(action = loadAction(), id = TOGGLE_ID),
                                 width = expand(),
-                                height = 48f.dp,
-                                labelContent = { text(buttonLabel.layoutString) }
+                                height = 44f.dp,
+                                labelContent = { text(action.layoutString) }
                             ),
                             width = expand(),
                             height = expand()
                         )
-                    },
-                    bottomSlot = {
-                        text(hint.layoutString, typography = BODY_SMALL)
                     }
                 )
             }
