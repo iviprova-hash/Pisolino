@@ -170,7 +170,7 @@ object NapReminderScheduler {
     fun cancel(context: Context) {
         cancelAllEvents(context)
         cancelAllNotifications(context)
-        PisolinoAlarmEngine.stop(context)
+        context.sendBroadcast(Intent(PisolinoAlarmActivity.ACTION_STOP).setPackage(context.packageName))
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_NAP_END)
             .remove(KEY_REMINDER_FIRST_DONE).remove(KEY_REMINDER_SECOND_DONE)
