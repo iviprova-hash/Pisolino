@@ -113,7 +113,7 @@ class Main : Activity() {
         }
     }
 
-    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, BACK, CLOSE, CHECK }
+    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, BACK, CLOSE, CHECK, SOUND, SOUND_VIBRATE, VIBRATE, BELL, BELL_OFF, ACTIVITY }
 
     private fun makeRoundButton(icon: AppIcon, description: String, color: Int, iconColor: Int, action: () -> Unit): ImageButton =
         ImageButton(this).apply {
@@ -231,6 +231,46 @@ class Main : Activity() {
                     path.cubicTo(12f, 17.1f, 10.2f, 16.1f, 10.2f, 15.2f)
                     canvas.drawPath(path, paint)
                 }
+                AppIcon.SOUND -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(4f, 9f); path.lineTo(8f, 9f); path.lineTo(14f, 4f); path.lineTo(14f, 20f); path.lineTo(8f, 15f); path.lineTo(4f, 15f); path.close()
+                    canvas.drawPath(path, paint)
+                    canvas.drawArc(RectF(12f, 7f, 20f, 17f), -55f, 110f, false, paint)
+                }
+                AppIcon.SOUND_VIBRATE -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(7f, 9f); path.lineTo(10f, 9f); path.lineTo(14f, 5f); path.lineTo(14f, 19f); path.lineTo(10f, 15f); path.lineTo(7f, 15f); path.close()
+                    canvas.drawPath(path, paint)
+                    canvas.drawArc(RectF(12f, 7f, 19f, 17f), -55f, 110f, false, paint)
+                    canvas.drawArc(RectF(0f, 4f, 8f, 20f), -65f, 130f, false, paint)
+                    canvas.drawArc(RectF(16f, 4f, 24f, 20f), -65f, 130f, false, paint)
+                }
+                AppIcon.VIBRATE -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawRoundRect(RectF(8f, 4f, 16f, 20f), 2f, 2f, paint)
+                    canvas.drawLine(4f, 7f, 4f, 17f, paint); canvas.drawLine(20f, 7f, 20f, 17f, paint)
+                    canvas.drawLine(2f, 9f, 2f, 15f, paint); canvas.drawLine(22f, 9f, 22f, 15f, paint)
+                }
+                AppIcon.BELL -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(5f, 17f); path.cubicTo(7f, 15f, 7f, 12f, 7f, 10f)
+                    path.cubicTo(7f, 3f, 17f, 3f, 17f, 10f); path.cubicTo(17f, 12f, 17f, 15f, 19f, 17f)
+                    path.close(); canvas.drawPath(path, paint)
+                    canvas.drawLine(4f, 18f, 20f, 18f, paint); canvas.drawArc(RectF(9f, 18f, 15f, 23f), 0f, 180f, false, paint)
+                }
+                AppIcon.BELL_OFF -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(5f, 17f); path.cubicTo(7f, 15f, 7f, 12f, 7f, 10f)
+                    path.cubicTo(7f, 3f, 17f, 3f, 17f, 10f); path.cubicTo(17f, 12f, 17f, 15f, 19f, 17f)
+                    path.close(); canvas.drawPath(path, paint)
+                    canvas.drawLine(4f, 18f, 20f, 18f, paint)
+                    canvas.drawLine(4f, 4f, 20f, 20f, paint)
+                }
+                AppIcon.ACTIVITY -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(2f, 12f); path.lineTo(6f, 12f); path.lineTo(9f, 5f); path.lineTo(14f, 19f); path.lineTo(17f, 12f); path.lineTo(22f, 12f)
+                    canvas.drawPath(path, paint)
+                }
                 AppIcon.BACK -> {
                     paint.style = Paint.Style.STROKE
                     path.moveTo(19f, 12f); path.lineTo(5f, 12f)
@@ -328,72 +368,112 @@ class Main : Activity() {
             setOnClickListener { action() }
         }
 
+    private fun alarmIconButton(
+        icon: AppIcon,
+        description: String,
+        selected: Boolean = false,
+        color: Int = Color.rgb(34, 57, 67),
+        action: () -> Unit
+    ): ImageButton = ImageButton(this).apply {
+        val shape = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            setStroke(dp(if (selected) 2 else 1), if (selected) Color.rgb(125, 226, 211) else Color.rgb(74, 96, 106))
+        }
+        background = shape
+        setImageDrawable(LineIconDrawable(icon, Color.WHITE))
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(13), dp(13), dp(13), dp(13))
+        contentDescription = description
+        isFocusable = true
+        setOnClickListener { action() }
+    }
+
     private fun renderAlarmSettings() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "♫  Sveglia" },
             LinearLayout.LayoutParams(-1, dp(34)))
         val scrollContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         scrollContent.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
-            text = "Modalità avviso"; setPadding(0, dp(5), 0, dp(4))
+            text = "Modalità avviso"; setPadding(0, dp(3), 0, dp(5))
         })
-        AlarmPreferences.Mode.values().forEach { mode ->
-            val selected = AlarmPreferences.mode(this) == mode
-            scrollContent.addView(actionButton((if (selected) "✓  " else "") + mode.label) {
-                AlarmPreferences.setMode(this, mode); renderAlarmSettings()
-            }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val mode = AlarmPreferences.mode(this)
+        val notificationOn = AlarmPreferences.notificationsEnabled(this)
+        val cell = if (compact()) 52 else 56
+        val rowGap = if (compact()) 7 else 9
+        fun addGridRow(left: ImageButton, right: ImageButton) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            row.addView(left, LinearLayout.LayoutParams(dp(cell), dp(cell)))
+            row.addView(right, LinearLayout.LayoutParams(dp(cell), dp(cell)).apply { marginStart = dp(18) })
+            grid.addView(row, LinearLayout.LayoutParams(-1, dp(cell)).apply { bottomMargin = dp(rowGap) })
         }
+        addGridRow(
+            alarmIconButton(AppIcon.SOUND, "Solo suono", mode == AlarmPreferences.Mode.SOUND_ONLY) {
+                AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_ONLY); renderAlarmSettings()
+            },
+            alarmIconButton(AppIcon.SOUND_VIBRATE, "Suono e vibrazione", mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE) {
+                AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_AND_VIBRATE); renderAlarmSettings()
+            }
+        )
+        addGridRow(
+            alarmIconButton(AppIcon.VIBRATE, "Solo vibrazione", mode == AlarmPreferences.Mode.VIBRATE_ONLY) {
+                AlarmPreferences.setMode(this, AlarmPreferences.Mode.VIBRATE_ONLY); renderAlarmSettings()
+            },
+            alarmIconButton(AppIcon.BELL_OFF, "Silenziosa", mode == AlarmPreferences.Mode.SILENT) {
+                AlarmPreferences.setMode(this, AlarmPreferences.Mode.SILENT); renderAlarmSettings()
+            }
+        )
+        addGridRow(
+            alarmIconButton(AppIcon.ACTIVITY, "Test e diagnostica", color = Color.rgb(36, 105, 190)) {
+                showingAlarmTest = true; showingAlarmSettings = false; render()
+            },
+            alarmIconButton(
+                if (notificationOn) AppIcon.BELL else AppIcon.BELL_OFF,
+                if (notificationOn) "Notifiche attive: disattiva" else "Notifiche disattivate: attiva",
+                color = if (notificationOn) Color.rgb(205, 48, 58) else Color.rgb(75, 79, 86)
+            ) {
+                AlarmPreferences.setNotificationsEnabled(this, !AlarmPreferences.notificationsEnabled(this))
+                renderAlarmSettings()
+            }
+        )
+        scrollContent.addView(grid, LinearLayout.LayoutParams(-1, -2))
         val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val notificationStatus = NapReminderScheduler.notificationStatus(this)
-        scrollContent.addView(makeText(11f,
-            if (notificationStatus == "Notifiche attive") Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)
+        scrollContent.addView(makeText(10f,
+            if (notificationOn && notificationStatus == "Notifiche attive") Color.rgb(125, 226, 211) else Color.rgb(181, 202, 207)
         ).apply {
-            text = if (notificationStatus == "Notifiche attive") "✓ $notificationStatus" else notificationStatus
-            setPadding(0, dp(8), 0, dp(5))
+            text = if (!notificationOn) "Notifiche Pisolino disattivate" else notificationStatus
+            setPadding(0, dp(1), 0, dp(5))
         })
-        if (!notificationsGranted) {
-            scrollContent.addView(actionButton("Abilita notifiche") {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-        } else if (notificationStatus != "Notifiche attive") {
+        if (notificationOn && !notificationsGranted) {
+            scrollContent.addView(actionButton("Abilita permesso notifiche") {
+                if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
+        } else if (notificationOn && notificationStatus != "Notifiche attive") {
             scrollContent.addView(actionButton("Impostazioni notifiche") {
                 val settingsIntent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
                 runCatching { startActivity(settingsIntent) }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
         }
-
         val exactGranted = NapReminderScheduler.canScheduleExact(this)
-        scrollContent.addView(makeText(11f, Color.rgb(125, 226, 211)).apply {
-            text = if (exactGranted) "✓ Sveglie precise autorizzate"
-                else "Avvisi approssimativi attivi · permesso sveglie precise consigliato"
-            setPadding(0, dp(8), 0, dp(5))
+        scrollContent.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = if (exactGranted) "✓ Sveglie precise autorizzate" else "Avvisi approssimativi · permesso sveglie precise consigliato"
+            setPadding(0, dp(4), 0, dp(4))
         })
         if (!exactGranted) {
             scrollContent.addView(actionButton("Abilita sveglie precise") {
                 runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent(this@Main)) }
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
         }
-        scrollContent.addView(actionButton("Test sveglia e diagnostica") {
-            showingAlarmTest = true
-            showingAlarmSettings = false
-            render()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8); bottomMargin = dp(5) })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(makeRoundButton(
-            AppIcon.BACK,
-            "Indietro",
-            Color.rgb(34, 57, 67),
-            Color.rgb(181, 202, 207)
-        ) { showingAlarmSettings = false; render() },
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                topMargin = dp(3)
-                bottomMargin = dp(2)
-            })
+        root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+            showingAlarmSettings = false; render()
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
     }
 
