@@ -21,6 +21,10 @@ object NapReminderScheduler {
     private const val KEY_DELIVERED_120 = "delivered_120"
     private const val KEY_SCHEDULING_STATUS = "scheduling_status"
     private const val KEY_NOTIFICATION_STATUS = "notification_status"
+    private const val KEY_SCHEDULE_90_STATUS = "schedule_90_status"
+    private const val KEY_SCHEDULE_120_STATUS = "schedule_120_status"
+    private const val KEY_DELIVERY_90_STATUS = "delivery_90_status"
+    private const val KEY_DELIVERY_120_STATUS = "delivery_120_status"
     private const val NOTIFICATION_90 = 901
     private const val NOTIFICATION_120 = 902
     private const val MINUTES_90 = 90
@@ -48,6 +52,10 @@ object NapReminderScheduler {
             .putLong(KEY_NAP_END, napEnd)
             .putBoolean(KEY_DELIVERED_90, false)
             .putBoolean(KEY_DELIVERED_120, false)
+            .putString(KEY_SCHEDULE_90_STATUS, "In programmazione")
+            .putString(KEY_SCHEDULE_120_STATUS, "In programmazione")
+            .putString(KEY_DELIVERY_90_STATUS, "In attesa")
+            .putString(KEY_DELIVERY_120_STATUS, "In attesa")
             .commit()
 
         val manager = context.getSystemService(AlarmManager::class.java)
@@ -73,6 +81,10 @@ object NapReminderScheduler {
             .remove(KEY_DELIVERED_120)
             .remove(KEY_SCHEDULING_STATUS)
             .remove(KEY_NOTIFICATION_STATUS)
+            .remove(KEY_SCHEDULE_90_STATUS)
+            .remove(KEY_SCHEDULE_120_STATUS)
+            .remove(KEY_DELIVERY_90_STATUS)
+            .remove(KEY_DELIVERY_120_STATUS)
             .commit()
     }
 
@@ -135,6 +147,7 @@ object NapReminderScheduler {
         if (canScheduleExact(context)) {
             try {
                 manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
+                setOneScheduleStatus(context, minutes, "Programmata con sveglia precisa")
                 setSchedulingStatus(context, "Sveglie precise programmate")
                 return
             } catch (_: SecurityException) {
@@ -143,15 +156,21 @@ object NapReminderScheduler {
         }
         try {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+            setOneScheduleStatus(context, minutes, "Programmata · precisione approssimativa")
             setSchedulingStatus(context, "Avvisi approssimativi programmati: permesso sveglie precise non disponibile")
         } catch (_: SecurityException) {
             try {
                 manager.set(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setOneScheduleStatus(context, minutes, "Programmata · precisione ridotta")
                 setSchedulingStatus(context, "Avvisi programmati con precisione ridotta")
             } catch (error: RuntimeException) {
+                val message = "Errore: ${error.javaClass.simpleName}"
+                setOneScheduleStatus(context, minutes, message)
                 setSchedulingStatus(context, "Errore nella programmazione degli avvisi: ${error.javaClass.simpleName}")
             }
         } catch (error: RuntimeException) {
+            val message = "Errore: ${error.javaClass.simpleName}"
+            setOneScheduleStatus(context, minutes, message)
             setSchedulingStatus(context, "Errore nella programmazione degli avvisi: ${error.javaClass.simpleName}")
         }
     }
@@ -205,14 +224,17 @@ object NapReminderScheduler {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager == null) {
+            setOneDeliveryStatus(context, minutes, "Errore: servizio notifiche non disponibile")
             setNotificationStatus(context, "Servizio notifiche non disponibile")
             return
         }
         if (!hasNotificationPermission(context)) {
+            setOneDeliveryStatus(context, minutes, "Bloccata: permesso notifiche non concesso")
             setNotificationStatus(context, "Permesso notifiche non concesso")
             return
         }
         if (!manager.areNotificationsEnabled()) {
+            setOneDeliveryStatus(context, minutes, "Bloccata: notifiche app disattivate")
             setNotificationStatus(context, "Notifiche dell'app disattivate nelle impostazioni")
             return
         }
@@ -222,6 +244,7 @@ object NapReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = manager.getNotificationChannel(channelId)
             if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) {
+                setOneDeliveryStatus(context, minutes, "Bloccata: canale notifiche disattivato")
                 setNotificationStatus(context, "Canale Sveglia Pisolino disattivato")
                 return
             }
@@ -253,14 +276,19 @@ object NapReminderScheduler {
             // as delivered until Android reports it among the active notifications.
             val isActive = manager.activeNotifications.any { it.id == notificationId }
             if (isActive) {
-                prefs.edit().putBoolean(key, true).commit()
+                prefs.edit().putBoolean(key, true)
+                    .putString(deliveryStatusKey(minutes), "Inviata · rilevata tra le notifiche attive")
+                    .commit()
                 setNotificationStatus(context, "Notifica pubblicata e presente tra quelle attive")
             } else {
+                setOneDeliveryStatus(context, minutes, "Non verificata: non rilevata tra le notifiche attive")
                 setNotificationStatus(context, "Pubblicazione richiesta ma notifica non rilevata tra quelle attive")
             }
         } catch (_: SecurityException) {
+            setOneDeliveryStatus(context, minutes, "Errore: Android ha negato l'invio")
             setNotificationStatus(context, "Android ha negato l'invio della notifica")
         } catch (error: RuntimeException) {
+            setOneDeliveryStatus(context, minutes, "Errore: ${error.javaClass.simpleName}")
             setNotificationStatus(context, "Errore invio notifica: ${error.javaClass.simpleName}")
         }
     }
@@ -278,6 +306,43 @@ object NapReminderScheduler {
             }
         }
         return "Notifiche attive"
+    }
+
+    fun diagnosticReport(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val napEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (napEnd <= 0L) {
+            return listOf(
+                "Programmazione: nessun promemoria reale attivo",
+                "Prima notifica (+90 min): non programmata",
+                "Seconda notifica (+120 min): non programmata",
+                "Ultimo esito: ${lastNotificationStatus(context)}"
+            )
+        }
+        return listOf(
+            "Fine pisolino registrata: ${SleepState.formatClock(napEnd)}",
+            "Programmazione generale: ${schedulingStatus(context)}",
+            "Prima notifica (+90 min): ${prefs.getString(KEY_SCHEDULE_90_STATUS, "Stato non disponibile")} · ${prefs.getString(KEY_DELIVERY_90_STATUS, "In attesa")}",
+            "Seconda notifica (+120 min): ${prefs.getString(KEY_SCHEDULE_120_STATUS, "Stato non disponibile")} · ${prefs.getString(KEY_DELIVERY_120_STATUS, "In attesa")}",
+            "Ultimo esito invio: ${lastNotificationStatus(context)}",
+            "La verifica 'tra le notifiche attive' conferma la pubblicazione lato Android, non che sia stata già visualizzata."
+        )
+    }
+
+    private fun scheduleStatusKey(minutes: Int): String =
+        if (minutes == MINUTES_90) KEY_SCHEDULE_90_STATUS else KEY_SCHEDULE_120_STATUS
+
+    private fun deliveryStatusKey(minutes: Int): String =
+        if (minutes == MINUTES_90) KEY_DELIVERY_90_STATUS else KEY_DELIVERY_120_STATUS
+
+    private fun setOneScheduleStatus(context: Context, minutes: Int, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(scheduleStatusKey(minutes), value).commit()
+    }
+
+    private fun setOneDeliveryStatus(context: Context, minutes: Int, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(deliveryStatusKey(minutes), value).commit()
     }
 
     fun schedulingStatus(context: Context): String =
