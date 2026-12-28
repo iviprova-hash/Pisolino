@@ -395,7 +395,7 @@ class Main : Activity() {
             LinearLayout.LayoutParams(-1, dp(34)))
         val scrollContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         scrollContent.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
-            text = "Modalità avviso"; setPadding(0, dp(3), 0, dp(5))
+            text = "Modalità sveglia"; setPadding(0, dp(3), 0, dp(5))
         })
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         val mode = AlarmPreferences.mode(this)
@@ -487,7 +487,7 @@ class Main : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "Controllo delle notifiche reali programmate dall'app"
+            text = "Controllo separato di notifiche anticipate e sveglie"
             setPadding(0, dp(3), 0, dp(8))
         })
         NapReminderScheduler.diagnosticReport(this).forEach { line ->
