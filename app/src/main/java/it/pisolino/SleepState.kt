@@ -103,7 +103,6 @@ object SleepState {
         // Commit running state before cancellation so racing receivers suppress delivery.
         prefs.edit().putLong(KEY_START, now).commit()
         NapReminderScheduler.cancel(context)
-        NapReminderScheduler.cancelTestCycle(context)
     }
 
     /** Idempotent stop operation for Tile clicks: duplicate requests cannot restart a nap. */
