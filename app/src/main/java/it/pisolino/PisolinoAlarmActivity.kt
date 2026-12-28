@@ -17,7 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.KeyEvent
 
-/** Dedicated full-screen alarm UI. Audio and vibration live while this Activity is visible. */
+/** Dedicated full-screen alarm UI; the foreground engine keeps output alive behind it. */
 class PisolinoAlarmActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
