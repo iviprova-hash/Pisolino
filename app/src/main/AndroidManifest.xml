@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <application android:allowBackup="false" android:icon="@drawable/ic_pisolino" android:label="Pisolino" android:theme="@style/AppTheme">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <activity
+            android:name=".DiaperEditorActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="it.pisolino.diaper-editor"
+            android:theme="@style/AppTheme" />
         <activity android:name=".Main" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
