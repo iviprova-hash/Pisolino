@@ -479,46 +479,37 @@ class Main : Activity() {
 
     private fun renderAlarmTest() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Test sveglia e diagnostica"
-        }, LinearLayout.LayoutParams(-1, dp(34)))
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
+        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test sveglia e notifiche" },
+            LinearLayout.LayoutParams(-1, dp(34)))
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "Controllo separato di notifiche anticipate e sveglie"
-            setPadding(0, dp(3), 0, dp(8))
+            text = "Sequenza accelerata: +1 notifica · +2 sveglia · +3 notifica · +4 sveglia"
+            setPadding(0, dp(3), 0, dp(7))
         })
-        NapReminderScheduler.diagnosticReport(this).forEach { line ->
-            content.addView(makeText(10f, Color.WHITE).apply {
-                text = line
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+        content.addView(actionButton("Avvia test completo (4 minuti)") {
+            NapReminderScheduler.scheduleTestCycle(this); renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        content.addView(actionButton("Simula nuovo pisolino · sopprimi eventi restanti") {
+            NapReminderScheduler.simulateTestNapStart(this); renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        content.addView(actionButton("Annulla e azzera test") {
+            NapReminderScheduler.clearTest(this); renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(7) })
+        content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Esito e diagnostica"; setPadding(0, dp(4), 0, dp(3))
+        })
+        NapReminderScheduler.testReport(this).forEach { line ->
+            content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+                text = line; gravity = Gravity.START; setPadding(dp(4), dp(3), dp(4), dp(3))
             }, LinearLayout.LayoutParams(-1, -2))
         }
-        content.addView(actionButton("Aggiorna diagnostica") {
-            renderAlarmTest()
-        }, LinearLayout.LayoutParams(-1, dp(38)).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(5)
-        })
-        root.addView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(makeRoundButton(
-            AppIcon.BACK,
-            "Indietro",
-            Color.rgb(34, 57, 67),
-            Color.rgb(181, 202, 207)
-        ) {
-            showingAlarmTest = false
-            showingAlarmSettings = true
-            render()
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            topMargin = dp(3)
-            bottomMargin = dp(2)
-        })
+        content.addView(actionButton("Aggiorna diagnostica") { renderAlarmTest() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(7); bottomMargin = dp(5) })
+        root.addView(ScrollView(this).apply { isFillViewport = true; addView(content) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+            showingAlarmTest = false; showingAlarmSettings = true; render()
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
     }
 
