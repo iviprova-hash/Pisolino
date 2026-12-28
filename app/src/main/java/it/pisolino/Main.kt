@@ -370,7 +370,15 @@ class Main : Activity() {
             Color.rgb(34, 57, 67),
             Color.rgb(181, 202, 207)
         ) { showingAlarmSettings = false; render() },
-            LinearLayout.Layo    private fun renderAlarmTest() {
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                topMargin = dp(3)
+                bottomMargin = dp(2)
+            })
+        setContentView(root)
+    }
+
+
+    private fun renderAlarmTest() {
         val secondAlarm = simulatedNapEnd + 60_000L
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test doppia sveglia" },
@@ -406,15 +414,15 @@ class Main : Activity() {
             content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply { text = line; setPadding(dp(3), dp(2), dp(3), dp(2)) },
                 LinearLayout.LayoutParams(-1, -2))
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(actionButton("Annulla / azzera test") { NapReminderTestScheduler.cancel(this); renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4); bottomMargin = dp(2) })
+        content.addView(actionButton("Annulla / azzera test") { NapReminderTestScheduler.cancel(this); renderAlarmTest() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8); bottomMargin = dp(5) })
+        root.addView(ScrollView(this).apply { isFillViewport = true; addView(content) }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
             showingAlarmTest = false; showingAlarmSettings = true; render()
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3) })
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
     }
+
     private fun renderHistory() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val state = SleepState.snapshot(this)
