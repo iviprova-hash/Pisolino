@@ -91,7 +91,7 @@ class DiaperEditorActivity : Activity() {
             gravity = Gravity.CENTER
             includeFontPadding = false
         }, LinearLayout.LayoutParams(dp(10), dp(68)))
-        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(56), dp(82)))
+        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(56), dp(68)))
         pickers.addView(TextView(this).apply {
             text = "min"
             textSize = 10f
