@@ -46,7 +46,8 @@ class PisolinoAlarmActivity : Activity() {
         val isTest = intent.getBooleanExtra(EXTRA_TEST, false)
         val napEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
         val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
-        if (!isTest && !NapReminderScheduler.claimAlarm(this, napEnd, slot)) {
+        val alreadyClaimed = intent.getBooleanExtra(EXTRA_ALARM_CLAIMED, false)
+        if (!isTest && !alreadyClaimed && !NapReminderScheduler.claimAlarm(this, napEnd, slot)) {
             finish()
             return
         }
@@ -57,7 +58,10 @@ class PisolinoAlarmActivity : Activity() {
             .putLong("engine_started", System.currentTimeMillis()).commit()
         renderAlarmUi(isTest)
         try {
-            PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
+            val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
+            if (!engineAlreadyStarted) {
+                PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
+            }
             val duration = if (isTest) TEST_DURATION_MS else AlarmPreferences.durationMs(this)
             handler.postDelayed({ stopAlarm("Arresto automatico") }, duration)
         } catch (error: Exception) {
@@ -134,6 +138,8 @@ class PisolinoAlarmActivity : Activity() {
     companion object {
         const val EXTRA_TEST = "extra_alarm_activity_test"
         const val ACTION_STOP = "it.pisolino.alarm.STOP_FULLSCREEN"
+        const val EXTRA_ALARM_CLAIMED = "extra_alarm_claimed"
+        const val EXTRA_ENGINE_ALREADY_STARTED = "extra_alarm_engine_already_started"
         private const val TEST_DURATION_MS = 20_000L
 
         fun launchTest(context: Context) {

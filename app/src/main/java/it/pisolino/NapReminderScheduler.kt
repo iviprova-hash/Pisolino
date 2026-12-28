@@ -216,7 +216,6 @@ object NapReminderScheduler {
     fun restore(context: Context) {
         refreshChannel(context)
         cancelLegacyTestEvents(context)
-        cancelLegacyAlarmBroadcasts(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         if (napEnd <= 0L) return
@@ -300,11 +299,16 @@ object NapReminderScheduler {
     ) {
         val triggerAt = maxOf(triggerOverride ?: (napEnd + offsetMinutes * 60_000L),
             System.currentTimeMillis() + 1_000L)
-        val operationIntent = Intent(context, PisolinoAlarmActivity::class.java)
+        // AlarmManager wakes the device and delivers a broadcast first. The receiver
+        // starts the foreground audio engine independently of Activity visibility.
+        val operationIntent = Intent(context, NapAlarmReceiver::class.java)
             .putExtra(EXTRA_NAP_END, napEnd)
             .putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
             .putExtra(EXTRA_SLOT_INDEX, slot)
-        val operation = alarmActivityPendingIntent(context, alarmRequestCode(slot), operationIntent)
+        val operation = PendingIntent.getBroadcast(
+            context, alarmRequestCode(slot), operationIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val show = PendingIntent.getActivity(
             context, 930 + slot, Intent(context, Main::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -319,19 +323,6 @@ object NapReminderScheduler {
             }
         } catch (error: RuntimeException) {
             setAlarmScheduleStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
-        }
-    }
-
-    private fun alarmActivityPendingIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return if (Build.VERSION.SDK_INT >= 34) {
-            val options = ActivityOptions.makeBasic().apply {
-                pendingIntentCreatorBackgroundActivityStartMode =
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-            }
-            PendingIntent.getActivity(context, requestCode, intent, flags, options.toBundle())
-        } else {
-            PendingIntent.getActivity(context, requestCode, intent, flags)
         }
     }
 
@@ -358,12 +349,11 @@ object NapReminderScheduler {
         val trigger = napEnd + offsetMinutes * 60_000L
         if (trigger > System.currentTimeMillis()) {
             scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
-        } else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) {
-            // Let AlarmManager/system launch the Activity; do not start an Activity from this receiver.
-            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, System.currentTimeMillis() + 1_500L)
         } else {
+            // Never replay overdue alarms on resume/restore: this caused two missed
+            // windows to fire back-to-back when the display was turned on.
             markEventDone(context, alarmDoneKey(slot))
-            setAlarmDeliveryStatus(context, slot, "Scaduta · non avviata")
+            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta")
         }
     }
 
@@ -398,11 +388,18 @@ object NapReminderScheduler {
     private fun cancelAlarmEvents(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         for (slot in 0..1) {
-            val pi = PendingIntent.getActivity(
+            val broadcast = PendingIntent.getBroadcast(
+                context, alarmRequestCode(slot), Intent(context, NapAlarmReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (broadcast != null) { manager.cancel(broadcast); broadcast.cancel() }
+
+            // Cancel the previous release's direct-Activity alarm PendingIntent as well.
+            val legacyActivity = PendingIntent.getActivity(
                 context, alarmRequestCode(slot), Intent(context, PisolinoAlarmActivity::class.java),
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
-            if (pi != null) { manager.cancel(pi); pi.cancel() }
+            if (legacyActivity != null) { manager.cancel(legacyActivity); legacyActivity.cancel() }
         }
     }
 
@@ -526,7 +523,12 @@ object NapReminderScheduler {
     }
 
     fun recordAlarmFailure(context: Context, slot: Int, error: Throwable) {
-        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Errore Activity/motore: ${error.javaClass.simpleName}")
+        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Errore motore audio: ${error.javaClass.simpleName}")
+    }
+
+    fun recordAlarmUiFailure(context: Context, slot: Int, error: Throwable) {
+        if (slot in 0..1) setAlarmDeliveryStatus(context, slot,
+            "Audio avviato · apertura schermo non riuscita: ${error.javaClass.simpleName}")
     }
 
     fun notificationStatus(context: Context): String {
@@ -619,10 +621,56 @@ class NapReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Legacy component retained for one update cycle so old pending broadcasts can be cancelled safely. */
+/** Exact alarm entry point. Start sound/vibration before attempting the full-screen UI. */
 class NapAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        NapReminderScheduler.restore(context)
+        val napEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
+        val offset = intent.getIntExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, 0)
+        val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        if (napEnd <= 0L || slot !in 0..1) return
+        if (!NapReminderScheduler.claimAlarm(context, napEnd, slot)) return
+
+        // Exact alarms are an allowed entry point for starting a foreground service.
+        // Audio/vibration must not depend on whether Wear OS allows the Activity to surface.
+        try {
+            PisolinoAlarmEngine.start(context)
+        } catch (error: Exception) {
+            NapReminderScheduler.recordAlarmFailure(context, slot, error)
+            return
+        }
+
+        val activityIntent = Intent(context, PisolinoAlarmActivity::class.java)
+            .putExtra(NapReminderScheduler.EXTRA_NAP_END, napEnd)
+            .putExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, offset)
+            .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, slot)
+            .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
+            .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
+        val activityOptions = ActivityOptions.makeBasic().apply {
+            if (Build.VERSION.SDK_INT >= 34) {
+                pendingIntentCreatorBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            }
+        }
+        val activityPendingIntent = PendingIntent.getActivity(
+            context, 950 + slot, activityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            activityOptions.toBundle()
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val senderOptions = ActivityOptions.makeBasic().apply {
+                    pendingIntentBackgroundActivityStartMode =
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                activityPendingIntent.send(senderOptions.toBundle())
+            } else {
+                activityPendingIntent.send()
+            }
+        } catch (error: PendingIntent.CanceledException) {
+            NapReminderScheduler.recordAlarmUiFailure(context, slot, error)
+        } catch (error: RuntimeException) {
+            NapReminderScheduler.recordAlarmUiFailure(context, slot, error)
+        }
     }
 }
 
