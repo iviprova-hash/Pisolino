@@ -693,6 +693,10 @@ class Main : Activity() {
             renderAlarmTest()
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5); bottomMargin = dp(4) })
 
+        content.addView(actionButton("Anteprima sveglia a schermo intero · 20 secondi") {
+            PisolinoAlarmActivity.launchTest(this)
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+
         content.addView(actionButton("Disattiva debug · ripristina 90/120 e 5 min") {
             NapReminderScheduler.resetDebugSettings(this)
             renderAlarmTest()
@@ -701,7 +705,7 @@ class Main : Activity() {
         content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
             text = "Diagnostica reale"; setPadding(0, dp(4), 0, dp(3))
         })
-        NapReminderScheduler.diagnosticReport(this).forEach { line ->
+        (NapReminderScheduler.diagnosticReport(this) + PisolinoAlarmEngine.diagnostic(this)).forEach { line ->
             content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
                 text = line
                 gravity = Gravity.START
