@@ -74,7 +74,7 @@ class Main : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-    private fun compact(): Boolean = resources.configuration.screenWidthDp < 200
+    private fun compact(): Boolean = true // Keep the 40 mm layout profile unchanged on larger test watches.
 
     private fun makeText(size: Float, color: Int, style: Int = Typeface.NORMAL): TextView =
         TextView(this).apply {
