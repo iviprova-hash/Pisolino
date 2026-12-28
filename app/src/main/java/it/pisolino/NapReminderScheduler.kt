@@ -106,6 +106,7 @@ object NapReminderScheduler {
     fun cancel(context: Context) {
         cancelAllEvents(context)
         cancelAllNotifications(context)
+        PisolinoAlarmEngine.stop(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_NAP_END)
             .remove(KEY_REMINDER_90_DONE)
@@ -389,10 +390,24 @@ object NapReminderScheduler {
 
     @Synchronized
     internal fun deliverAlarm(context: Context, napEnd: Long, minutes: Int) {
-        deliverNotification(
-            context, napEnd, minutes, isAlarm = true,
-            notificationId = alarmRequestCode(minutes)
-        )
+        if (minutes != MINUTES_90 && minutes != MINUTES_120) return
+        val state = SleepState.snapshot(context)
+        if (state.isRunning || state.end != napEnd) return
+        val doneKey = alarmDoneKey(minutes)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(doneKey, false)) return
+        if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
+            markEventDone(context, doneKey)
+            setOneAlarmDeliveryStatus(context, minutes, "Evento raggiunto · modalità silenziosa")
+            return
+        }
+        try {
+            PisolinoAlarmEngine.start(context, minutes, test = false)
+            markEventDone(context, doneKey)
+            setOneAlarmDeliveryStatus(context, minutes, "Motore audio/vibrazione avviato · verifica nel report motore")
+        } catch (error: Exception) {
+            setOneAlarmDeliveryStatus(context, minutes, "ERRORE avvio motore: ${error.javaClass.simpleName}")
+        }
     }
 
     private fun deliverNotification(
@@ -543,6 +558,7 @@ object NapReminderScheduler {
 
     @Synchronized
     fun simulateTestNapStart(context: Context) {
+        PisolinoAlarmEngine.stopTest(context)
         val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
         if (!p.getBoolean(TEST_ACTIVE, false)) {
             p.edit().putString("result", "Nessun test attivo").commit(); return
@@ -564,6 +580,7 @@ object NapReminderScheduler {
 
     @Synchronized
     fun cancelTestCycle(context: Context) {
+        PisolinoAlarmEngine.stop(context)
         val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
         if (p.getBoolean(TEST_ACTIVE, false)) {
             p.edit().putBoolean(TEST_ACTIVE, false)
@@ -573,6 +590,7 @@ object NapReminderScheduler {
     }
 
     fun clearTest(context: Context) {
+        PisolinoAlarmEngine.stopTest(context)
         cancelPendingTestEvents(context)
         context.getSystemService(NotificationManager::class.java)?.apply {
             cancel(TEST_REMINDER_90); cancel(TEST_ALARM_90)
@@ -604,9 +622,21 @@ object NapReminderScheduler {
             "reminder_120" -> TEST_REMINDER_120
             else -> TEST_ALARM_120
         }
-        // The actual production notification builder, channel checks and sound/vibration
-        // configuration are exercised; only the nap-cycle guard and completion keys are isolated.
-        deliverNotification(context, System.currentTimeMillis(), minutes, alarm, id, isTest = true)
+        // Test alarms invoke the same production playback engine; test duration is capped to 20 seconds.
+        if (alarm) {
+            if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
+                setTestDeliveryStatus(context, minutes, true, "RAGGIUNTO · modalità silenziosa")
+            } else {
+                try {
+                    PisolinoAlarmEngine.start(context, minutes, test = true, durationOverrideMs = 20_000L)
+                    setTestDeliveryStatus(context, minutes, true, "MOTORE AVVIATO · controllare audio/vibrazione nel report")
+                } catch (error: Exception) {
+                    setTestDeliveryStatus(context, minutes, true, "ERRORE MOTORE · ${error.javaClass.simpleName}")
+                }
+            }
+        } else {
+            deliverNotification(context, System.currentTimeMillis(), minutes, false, id, isTest = true)
+        }
         androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
     }
 
@@ -635,7 +665,8 @@ object NapReminderScheduler {
                 " · " + (p.getString("delivery_$slot", "In attesa") ?: "In attesa")
         }
         lines += "Test su stessi receiver/canali; ID e preferenze separati dalla produzione."
-        lines += "Suono/vibrazione effettivi da confermare fisicamente sul Watch."
+        lines += PisolinoAlarmEngine.diagnostic(context)
+        lines += "La riproduzione effettiva resta da verificare fisicamente sul Galaxy Watch."
         return lines
     }
 
