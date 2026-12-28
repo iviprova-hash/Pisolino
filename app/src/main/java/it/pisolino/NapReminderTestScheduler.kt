@@ -27,19 +27,20 @@ object NapReminderTestScheduler {
 
     fun scheduleQuick(context: Context, delayMinutes: Int = 1) {
         val trigger = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
-        schedule(context, listOf(QUICK to trigger), trigger)
+        schedule(context, listOf(QUICK to trigger), trigger, isPair = false)
     }
 
     fun schedulePair(context: Context, first: Long, second: Long) {
-        schedule(context, listOf(FIRST to first, SECOND to second), first)
+        schedule(context, listOf(FIRST to first, SECOND to second), first, isPair = true)
     }
 
-    private fun schedule(context: Context, tests: List<Pair<String, Long>>, reference: Long) {
+    private fun schedule(context: Context, tests: List<Pair<String, Long>>, reference: Long, isPair: Boolean) {
         cancelPending(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().clear().putLong("started", System.currentTimeMillis()).putLong("reference", reference)
             .putString("mode", AlarmPreferences.mode(context).name)
-            .putString("type", if (tests.any { it.first == QUICK }) "Rapido" else "Doppia sveglia (+1 minuto)").commit()
+            .putString("type", if (tests.any { it.first == QUICK }) "Rapido" else "Doppia sveglia (+1 minuto)")
+            .putBoolean("is_pair", isPair).putBoolean("pair_cancelled", false).commit()
         val manager = context.getSystemService(AlarmManager::class.java)
         if (manager == null) { put(context, "error", "ERRORE: AlarmManager non disponibile"); return }
         if (!NapReminderScheduler.canScheduleExact(context)) {
@@ -64,7 +65,27 @@ object NapReminderTestScheduler {
         }
     }
 
+    @Synchronized
+    fun cancelForNewNap(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("is_pair", false) || prefs.getBoolean("pair_cancelled", false)) return
+        prefs.edit().putBoolean("pair_cancelled", true).commit()
+        cancelPendingSlot(context, FIRST)
+        cancelPendingSlot(context, SECOND)
+        context.getSystemService(NotificationManager::class.java)?.cancel(code(SECOND))
+        put(context, "pair_result", "Doppia sveglia annullata: avviato un nuovo pisolino")
+    }
+
+    @Synchronized
     fun onAlarmReceived(context: Context, slot: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (slot == FIRST || slot == SECOND) {
+            if (prefs.getBoolean("pair_cancelled", false) || SleepState.snapshot(context).isRunning) {
+                put(context, "alarm_$slot", "SOPPRESSO: nuovo pisolino avviato")
+                put(context, "notification_$slot", "Non inviata: nuovo pisolino in corso")
+                return
+            }
+        }
         put(context, "alarm_$slot", "RICEVUTO alle ${clock(System.currentTimeMillis())}")
         publish(context, slot)
     }
@@ -107,13 +128,15 @@ object NapReminderTestScheduler {
     }
 
     private fun cancelPending(context: Context) {
+        listOf(QUICK, FIRST, SECOND).forEach { slot -> cancelPendingSlot(context, slot) }
+    }
+
+    private fun cancelPendingSlot(context: Context, slot: String) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        listOf(QUICK, FIRST, SECOND).forEach { slot ->
-            val pi = PendingIntent.getBroadcast(context, code(slot),
-                Intent(context, NapReminderReceiver::class.java).putExtra(EXTRA_IS_TEST, true).putExtra(EXTRA_TEST_SLOT, slot),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-            if (pi != null) { manager.cancel(pi); pi.cancel() }
-        }
+        val pi = PendingIntent.getBroadcast(context, code(slot),
+            Intent(context, NapReminderReceiver::class.java).putExtra(EXTRA_IS_TEST, true).putExtra(EXTRA_TEST_SLOT, slot),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        if (pi != null) { manager.cancel(pi); pi.cancel() }
     }
 
     fun report(context: Context): List<String> {
@@ -127,6 +150,7 @@ object NapReminderTestScheduler {
             p.getString("notification_$s", null)?.let { lines += "Notifica $s: $it" }
         }
         p.getString("channel", null)?.let { lines += "Canale: $it" }
+        p.getString("pair_result", null)?.let { lines += it }
         lines += "La percezione fisica di suono/vibrazione va confermata sul Watch."
         return lines
     }
