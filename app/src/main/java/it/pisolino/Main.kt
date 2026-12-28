@@ -34,6 +34,7 @@ import java.util.Locale
 class Main : Activity() {
     private var showingHistory = false
     private var showingAlarmSettings = false
+    private var showingAlarmTest = false
     private var exactPermissionDialogShown = false
 
     override fun onCreate(state: Bundle?) {
@@ -76,6 +77,7 @@ class Main : Activity() {
 
     override fun onBackPressed() {
         when {
+            showingAlarmTest -> { showingAlarmTest = false; showingAlarmSettings = true; render() }
             showingAlarmSettings -> { showingAlarmSettings = false; render() }
             showingHistory -> { showingHistory = false; render() }
             else -> super.onBackPressed()
@@ -105,6 +107,7 @@ class Main : Activity() {
     private fun render() {
         when {
             showingHistory -> renderHistory()
+            showingAlarmTest -> renderAlarmTest()
             showingAlarmSettings -> renderAlarmSettings()
             else -> renderHome()
         }
@@ -374,14 +377,11 @@ class Main : Activity() {
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
-        scrollContent.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
-            text = NapReminderScheduler.schedulingStatus(this@Main)
-            setPadding(0, dp(5), 0, dp(2))
-        })
-        scrollContent.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
-            text = NapReminderScheduler.lastNotificationStatus(this@Main)
-            setPadding(0, dp(2), 0, dp(5))
-        })
+        scrollContent.addView(actionButton("Test sveglia e diagnostica") {
+            showingAlarmTest = true
+            showingAlarmSettings = false
+            render()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8); bottomMargin = dp(5) })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(makeRoundButton(
@@ -394,6 +394,51 @@ class Main : Activity() {
                 topMargin = dp(3)
                 bottomMargin = dp(2)
             })
+        setContentView(root)
+    }
+
+    private fun renderAlarmTest() {
+        val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Test sveglia e diagnostica"
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Controllo delle notifiche reali programmate dall'app"
+            setPadding(0, dp(3), 0, dp(8))
+        })
+        NapReminderScheduler.diagnosticReport(this).forEach { line ->
+            content.addView(makeText(10f, Color.WHITE).apply {
+                text = line
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        content.addView(actionButton("Aggiorna diagnostica") {
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(5)
+        })
+        root.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeRoundButton(
+            AppIcon.BACK,
+            "Indietro",
+            Color.rgb(34, 57, 67),
+            Color.rgb(181, 202, 207)
+        ) {
+            showingAlarmTest = false
+            showingAlarmSettings = true
+            render()
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            topMargin = dp(3)
+            bottomMargin = dp(2)
+        })
         setContentView(root)
     }
 
