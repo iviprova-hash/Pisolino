@@ -226,12 +226,27 @@ class Main : Activity() {
                 }
                 AppIcon.SOUND_VIBRATE -> {
                     paint.style = Paint.Style.STROKE
-                    path.moveTo(7f, 9f); path.lineTo(10f, 9f); path.lineTo(14f, 5f); path.lineTo(14f, 19f); path.lineTo(10f, 15f); path.lineTo(7f, 15f); path.close()
+                    // Speaker body.
+                    path.moveTo(7f, 9f); path.lineTo(10f, 9f); path.lineTo(13f, 6f)
+                    path.lineTo(13f, 18f); path.lineTo(10f, 15f); path.lineTo(7f, 15f); path.close()
                     canvas.drawPath(path, paint)
-                    canvas.drawArc(RectF(12f, 7f, 19f, 17f), -55f, 110f, false, paint)
-                    // Vibration parentheses: left opens inward as "(", right as ")".
-                    canvas.drawArc(RectF(0f, 4f, 8f, 20f), -65f, 130f, false, paint)
-                    canvas.drawArc(RectF(16f, 4f, 24f, 20f), -65f, -130f, false, paint)
+
+                    // Sound wave, immediately to the right of the speaker.
+                    path.reset()
+                    path.moveTo(15f, 9f)
+                    path.cubicTo(17.5f, 10.5f, 17.5f, 13.5f, 15f, 15f)
+                    canvas.drawPath(path, paint)
+
+                    // Outer vibration marks: mirrored curves, opening toward the center.
+                    path.reset()
+                    path.moveTo(4.5f, 5f)
+                    path.cubicTo(1.5f, 8f, 1.5f, 16f, 4.5f, 19f)
+                    canvas.drawPath(path, paint)
+
+                    path.reset()
+                    path.moveTo(19.5f, 5f)
+                    path.cubicTo(22.5f, 8f, 22.5f, 16f, 19.5f, 19f)
+                    canvas.drawPath(path, paint)
                 }
                 AppIcon.VIBRATE -> {
                     paint.style = Paint.Style.STROKE
