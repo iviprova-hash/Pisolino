@@ -117,7 +117,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
-                                    text(sinceLast.layoutString, typography = BODY_EXTRA_SMALL),
+                                    text(sinceLast.layoutString, typography = BODY_SMALL),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
@@ -129,7 +129,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(diaperIcon, width = 25f.dp, height = 25f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
                                     ),
-                                    text(diaperElapsed.layoutString, typography = BODY_EXTRA_SMALL),
+                                    text(diaperElapsed.layoutString, typography = BODY_SMALL),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
