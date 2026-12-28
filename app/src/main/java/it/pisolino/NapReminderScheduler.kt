@@ -253,7 +253,6 @@ object NapReminderScheduler {
 
         // Remove obsolete alarm-notification channels: alarms are now full-screen activities.
         listOf(
-            "pisolino_alarm_engine_v1",
             "nap_alarm_sound_and_vibrate",
             "nap_alarm_sound_only",
             "nap_alarm_vibrate_only",
