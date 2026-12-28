@@ -13,9 +13,8 @@ import android.widget.TextView
 import androidx.wear.tiles.TileService
 
 /**
- * Lightweight, isolated editor launched directly from the Tile.
- * A separate task affinity means closing it returns to the Tile host,
- * rather than exposing the main application underneath.
+ * Compact editor launched directly by the Tile's LaunchAction.
+ * It avoids re-entering TileService.onTileRequest just to open this screen.
  */
 class DiaperEditorActivity : Activity() {
     private fun dp(value: Int): Int =
@@ -25,7 +24,7 @@ class DiaperEditorActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(8, 17, 25)
         window.navigationBarColor = Color.rgb(8, 17, 25)
-        window.setBackgroundDrawableResource(android.R.color.transparent)
+        window.setBackgroundDrawableResource(android.R.color.black)
         window.setWindowAnimations(0)
 
         val snapshot = SleepState.snapshot(this)
@@ -39,29 +38,33 @@ class DiaperEditorActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(14, 30, 39))
-                cornerRadius = dp(24).toFloat()
-            }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setBackgroundColor(Color.rgb(8, 17, 25))
+            clipChildren = false
+            clipToPadding = false
         }
+
         root.addView(TextView(this).apply {
             text = "Ultimo cambio"
-            textSize = 17f
+            textSize = 15f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(30)))
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(-1, dp(22)))
+
         root.addView(TextView(this).apply {
-            text = "Modifica il tempo trascorso"
-            textSize = 11f
+            text = "Tempo trascorso"
+            textSize = 10f
             setTextColor(Color.rgb(181, 202, 207))
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(26)))
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(-1, dp(17)))
 
         val pickers = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
         }
         val hourPicker = NumberPicker(this).apply {
             minValue = 0
@@ -69,6 +72,8 @@ class DiaperEditorActivity : Activity() {
             value = initialHours
             wrapSelectorWheel = false
             contentDescription = "Ore trascorse"
+            descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            setOnLongClickListener { false }
         }
         val minutePicker = NumberPicker(this).apply {
             minValue = 0
@@ -76,22 +81,28 @@ class DiaperEditorActivity : Activity() {
             value = initialMinutes
             wrapSelectorWheel = true
             contentDescription = "Minuti trascorsi"
+            descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
         }
-        pickers.addView(hourPicker, LinearLayout.LayoutParams(dp(82), dp(112)))
+        pickers.addView(hourPicker, LinearLayout.LayoutParams(dp(56), dp(82)))
         pickers.addView(TextView(this).apply {
             text = "h"
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(18), dp(112)))
-        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(82), dp(112)))
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(dp(12), dp(82)))
+        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(56), dp(82)))
         pickers.addView(TextView(this).apply {
             text = "min"
-            textSize = 12f
+            textSize = 10f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(28), dp(112)))
-        root.addView(pickers)
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(dp(22), dp(82)))
+        root.addView(pickers, LinearLayout.LayoutParams(-2, dp(82)).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(2)
+        })
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -99,28 +110,34 @@ class DiaperEditorActivity : Activity() {
         }
         actions.addView(actionButton("×", Color.rgb(55, 62, 70), Color.WHITE) {
             finish()
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        }, LinearLayout.LayoutParams(dp(38), dp(38)))
         actions.addView(actionButton("✓", Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
             val elapsedMs = (hourPicker.value * 60L + minutePicker.value) * 60_000L
             SleepState.setDiaperElapsed(this, elapsedMs)
             TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
             finish()
-        }, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
-            marginStart = dp(26)
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginStart = dp(18)
         })
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply {
-            topMargin = dp(5)
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(40)).apply {
+            topMargin = dp(2)
         })
 
         setContentView(root)
     }
 
-    private fun actionButton(symbol: String, backgroundColor: Int, foregroundColor: Int, action: () -> Unit): View =
+    private fun actionButton(
+        symbol: String,
+        backgroundColor: Int,
+        foregroundColor: Int,
+        action: () -> Unit
+    ): View =
         TextView(this).apply {
             text = symbol
-            textSize = 25f
+            textSize = 22f
             setTextColor(foregroundColor)
             gravity = Gravity.CENTER
+            includeFontPadding = false
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
