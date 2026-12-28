@@ -23,6 +23,7 @@ object NapReminderScheduler {
     private const val NOTIFICATION_120 = 902
     private const val MINUTES_90 = 90
     private const val MINUTES_120 = 120
+    private const val REMINDER_LEAD_MINUTES = 5
     private const val RECENT_DELIVERY_WINDOW_MS = 30L * 60L * 1000L
 
     fun canScheduleExact(context: Context): Boolean =
@@ -102,7 +103,7 @@ object NapReminderScheduler {
     }
 
     private fun scheduleOne(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
-        val triggerAt = napEnd + minutes * 60_000L
+        val triggerAt = napEnd + (minutes - REMINDER_LEAD_MINUTES) * 60_000L
         val show = PendingIntent.getActivity(context, 920 + minutes, Intent(context, Main::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), reminderIntent(context, napEnd, minutes))
@@ -110,7 +111,7 @@ object NapReminderScheduler {
 
     private fun restoreOne(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int, key: String) {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) return
-        val trigger = napEnd + minutes * 60_000L
+        val trigger = napEnd + (minutes - REMINDER_LEAD_MINUTES) * 60_000L
         if (trigger > System.currentTimeMillis()) scheduleOne(context, manager, napEnd, minutes)
         else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) deliver(context, napEnd, minutes)
         else context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).commit()
@@ -150,8 +151,8 @@ object NapReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, AlarmPreferences.channelId(context))
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(if (minutes == MINUTES_90) "Possibile prossimo pisolino" else "Finestra del pisolino")
-            .setContentText(if (minutes == MINUTES_90) "Sono trascorsi 90 minuti dall'ultimo pisolino." else "Sono trascorse 2 ore dall'ultimo pisolino.")
+            .setContentTitle("Pisolino")
+            .setContentText(if (minutes == MINUTES_90) "È tempo del pisolino" else "La finestra di tempo per iniziare il pisolino sta per scadere")
             .setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true)
             .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).build()
         manager.notify(if (minutes == MINUTES_90) NOTIFICATION_90 else NOTIFICATION_120, notification)
