@@ -11,7 +11,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:taskAffinity="it.pisolino.diaper-editor"
+            android:taskAffinity="it.pisolino.diapereditor"
             android:theme="@style/AppTheme" />
         <activity android:name=".Main" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
