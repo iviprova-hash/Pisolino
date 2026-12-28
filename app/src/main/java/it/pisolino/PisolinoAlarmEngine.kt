@@ -59,7 +59,9 @@ class PisolinoAlarmEngine : Service() {
             if (!soundEnabled && !vibrationEnabled) {
                 prefs.edit().putString("engine_state", "Modalità silenziosa · nessun suono/vibrazione").commit()
             }
-            val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)\n            val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)\n            handler.postDelayed({ stopPlayback("Limite durata raggiunto") }, duration)
+            val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
+            val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)
+            handler.postDelayed({ stopPlayback("Limite durata raggiunto") }, duration)
             prefs.edit().putString("engine_state", "Motore attivo").putString("engine_event", "+$minutes min").commit()
         } catch (error: Exception) {
             prefs.edit().putString("engine_state", "ERRORE ${error.javaClass.simpleName}: ${error.message ?: ""}").commit()
@@ -159,11 +161,13 @@ class PisolinoAlarmEngine : Service() {
         private const val ACTION_STOP = "it.pisolino.alarm.STOP"
         private const val ACTION_STOP_TEST = "it.pisolino.alarm.STOP_TEST"
         private const val EXTRA_TEST = "extra_engine_test"
-        private const val EXTRA_MINUTES = "extra_engine_minutes"\n        private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
+        private const val EXTRA_MINUTES = "extra_engine_minutes"
+        private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
 
         fun start(context: Context, minutes: Int, test: Boolean = false, durationOverrideMs: Long = 0L) {
             val intent = Intent(context, PisolinoAlarmEngine::class.java).setAction(ACTION_START)
-                .putExtra(EXTRA_MINUTES, minutes).putExtra(EXTRA_TEST, test)\n                .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
+                .putExtra(EXTRA_MINUTES, minutes).putExtra(EXTRA_TEST, test)
+                .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
