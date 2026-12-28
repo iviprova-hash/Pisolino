@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.NumberPicker
 import android.widget.TextView
 import androidx.wear.tiles.TileService
@@ -91,14 +92,20 @@ class DiaperEditorActivity : Activity() {
             gravity = Gravity.CENTER
             includeFontPadding = false
         }, LinearLayout.LayoutParams(dp(10), dp(68)))
-        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(56), dp(68)))
-        pickers.addView(TextView(this).apply {
+        val minutePickerFrame = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        minutePickerFrame.addView(minutePicker, FrameLayout.LayoutParams(dp(74), dp(68), Gravity.CENTER))
+        minutePickerFrame.addView(TextView(this).apply {
             text = "min"
             textSize = 10f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(18), dp(68)))
+            setBackgroundColor(Color.rgb(8, 17, 25))
+        }, FrameLayout.LayoutParams(dp(18), dp(24), Gravity.END or Gravity.CENTER_VERTICAL))
+        pickers.addView(minutePickerFrame, LinearLayout.LayoutParams(dp(74), dp(68)))
         root.addView(pickers, LinearLayout.LayoutParams(-2, dp(68)).apply {
             topMargin = dp(1)
             bottomMargin = dp(1)
