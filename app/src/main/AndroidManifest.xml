@@ -8,7 +8,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application android:allowBackup="false" android:icon="@drawable/ic_pisolino" android:label="Pisolino" android:theme="@style/AppTheme">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <activity
