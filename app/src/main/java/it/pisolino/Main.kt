@@ -602,10 +602,10 @@ class Main : Activity() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             mp.setDataSource(this, AlarmPreferences.alarmUri(this))
             mp.setVolume(AlarmPreferences.volume(this), AlarmPreferences.volume(this))
+            mp.setOnPreparedListener { it.start() }
             mp.setOnCompletionListener { stopPreview() }
             mp.setOnErrorListener { _, _, _ -> stopPreview(); true }
             mp.prepareAsync()
-            mp.setOnPreparedListener { it.start() }
         } catch (_: Exception) { stopPreview() }
     }
 
