@@ -96,8 +96,8 @@ class Main : Activity() {
     private fun render() {
         when {
             showingHistory -> renderHistory()
-            showingAlarmSettings -> renderAlarmSettings()
             showingAlarmTest -> renderAlarmTest()
+            showingAlarmSettings -> renderAlarmSettings()
             else -> renderHome()
         }
     }
@@ -356,7 +356,8 @@ class Main : Activity() {
         }
         scrollContent.addView(actionButton("Test sveglia e diagnostica") {
             showingAlarmTest = true
-            renderAlarmTest()
+            showingAlarmSettings = false
+            render()
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8); bottomMargin = dp(5) })
 
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
