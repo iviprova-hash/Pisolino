@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 jobs:
+  # Build verification for the nap reminder and diaper editor changes.
   assemble:
     runs-on: ubuntu-latest
     steps:
