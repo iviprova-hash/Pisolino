@@ -10,6 +10,7 @@ import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
+import androidx.wear.protolayout.material3.ButtonColors
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -46,9 +47,8 @@ class PisolinoTileService : TileService() {
                 STOP_ID -> SleepState.stopNap(this)
                 DIAPER_EDIT_ID -> {
                     startActivity(
-                        Intent(this, Main::class.java)
-                            .putExtra(Main.EXTRA_OPEN_DIAPER_EDITOR, true)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        Intent(this, DiaperEditorActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     )
                 }
                 DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
@@ -94,6 +94,12 @@ class PisolinoTileService : TileService() {
                                         onClick = clickable(action = loadAction(), id = MOON_ID),
                                         width = 36f.dp,
                                         height = 36f.dp,
+                                        colors = ButtonColors(
+                                            containerColor = LayoutColor(0xFF202329.toInt()),
+                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
+                                        ),
                                         iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
                                     spacer(width = 5f.dp),
@@ -110,6 +116,12 @@ class PisolinoTileService : TileService() {
                                         onClick = clickable(action = loadAction(), id = SUN_ID),
                                         width = 36f.dp,
                                         height = 36f.dp,
+                                        colors = ButtonColors(
+                                            containerColor = LayoutColor(0xFF202329.toInt()),
+                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
+                                        ),
                                         iconContent = { icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
                                     spacer(width = 5f.dp),
@@ -124,8 +136,14 @@ class PisolinoTileService : TileService() {
                                 row(
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = DIAPER_EDIT_ID),
-                                        width = 38f.dp,
-                                        height = 38f.dp,
+                                        width = 36f.dp,
+                                        height = 36f.dp,
+                                        colors = ButtonColors(
+                                            containerColor = LayoutColor(0xFF202329.toInt()),
+                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
+                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
+                                        ),
                                         iconContent = {
                                             icon(diaperIcon, width = 27f.dp, height = 27f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt()))
                                         }
@@ -146,19 +164,19 @@ class PisolinoTileService : TileService() {
                                             action = loadAction(),
                                             id = if (state.isRunning) STOP_ID else START_ID
                                         ),
-                                        width = 40f.dp,
-                                        height = 40f.dp,
+                                        width = 36f.dp,
+                                        height = 36f.dp,
                                         iconContent = {
-                                            icon(playIcon, width = 19f.dp, height = 19f.dp)
+                                            icon(playIcon, width = 17f.dp, height = 17f.dp)
                                         }
                                     ),
                                     spacer(width = 10f.dp),
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = DIAPER_NOW_ID),
-                                        width = 40f.dp,
-                                        height = 40f.dp,
+                                        width = 36f.dp,
+                                        height = 36f.dp,
                                         iconContent = {
-                                            icon(babyIcon, width = 20f.dp, height = 20f.dp)
+                                            icon(babyIcon, width = 18f.dp, height = 18f.dp)
                                         }
                                     ),
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
