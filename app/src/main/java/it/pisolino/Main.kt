@@ -21,6 +21,9 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.SeekBar
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.os.VibrationEffect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -624,7 +627,15 @@ class Main : Activity() {
             text = "Sequenza accelerata: +1 notifica · +2 sveglia · +3 notifica · +4 sveglia"
             setPadding(0, dp(3), 0, dp(7))
         })
-        content.addView(actionButton("Avvia test completo (4 minuti)") {
+        content.addView(actionButton("Test motore audio · 20 secondi") {
+            NapReminderScheduler.testAlarmEngineNow(this)
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        content.addView(actionButton("Test vibrazione · 3 impulsi") {
+            testVibrationNow()
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        content.addView(actionButton("Test completo · sequenza 4 minuti") {
             NapReminderScheduler.scheduleTestCycle(this); renderAlarmTest()
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
         content.addView(actionButton("Simula nuovo pisolino · sopprimi eventi restanti") {
@@ -649,6 +660,18 @@ class Main : Activity() {
             showingAlarmTest = false; showingAlarmSettings = true; render()
         }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
+    }
+
+
+    private fun testVibrationNow() {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else @Suppress("DEPRECATION") getSystemService(VIBRATOR_SERVICE) as? Vibrator
+        if (vibrator?.hasVibrator() == true) {
+            val pattern = longArrayOf(0, 350, 250, 350, 250, 350)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            else @Suppress("DEPRECATION") vibrator.vibrate(pattern, -1)
+        }
     }
 
     private fun renderHistory() {
