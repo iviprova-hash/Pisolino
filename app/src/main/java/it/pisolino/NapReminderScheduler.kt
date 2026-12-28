@@ -58,6 +58,13 @@ object NapReminderScheduler {
             .putString(KEY_DELIVERY_120_STATUS, "In attesa")
             .commit()
 
+        if (!AlarmPreferences.notificationsEnabled(context)) {
+            setSchedulingStatus(context, "Notifiche disattivate dall'interruttore")
+            setOneScheduleStatus(context, MINUTES_90, "Non programmata · notifiche OFF")
+            setOneScheduleStatus(context, MINUTES_120, "Non programmata · notifiche OFF")
+            return
+        }
+
         val manager = context.getSystemService(AlarmManager::class.java)
         if (manager == null) {
             setSchedulingStatus(context, "Impossibile accedere al servizio sveglie")
@@ -88,7 +95,27 @@ object NapReminderScheduler {
             .commit()
     }
 
+    fun onNotificationPreferenceChanged(context: Context, enabled: Boolean) {
+        if (enabled) {
+            restore(context)
+        } else {
+            cancelAlarms(context)
+            context.getSystemService(NotificationManager::class.java)?.apply {
+                cancel(NOTIFICATION_90)
+                cancel(NOTIFICATION_120)
+            }
+            setSchedulingStatus(context, "Notifiche disattivate · orari conservati per il ripristino")
+            setNotificationStatus(context, "Notifiche Pisolino disattivate")
+        }
+        androidx.wear.tiles.TileService.getUpdater(context)
+            .requestUpdate(PisolinoTileService::class.java)
+    }
+
     fun restore(context: Context) {
+        if (!AlarmPreferences.notificationsEnabled(context)) {
+            cancelAlarms(context)
+            return
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         if (napEnd <= 0L) return
@@ -215,6 +242,7 @@ object NapReminderScheduler {
 
     @Synchronized
     internal fun deliver(context: Context, napEnd: Long, minutes: Int) {
+        if (!AlarmPreferences.notificationsEnabled(context)) return
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -294,6 +322,7 @@ object NapReminderScheduler {
     }
 
     fun notificationStatus(context: Context): String {
+        if (!AlarmPreferences.notificationsEnabled(context)) return "Notifiche Pisolino disattivate"
         if (!hasNotificationPermission(context)) return "Permesso notifiche non concesso"
         val manager = context.getSystemService(NotificationManager::class.java)
             ?: return "Servizio notifiche non disponibile"
