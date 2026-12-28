@@ -168,7 +168,7 @@ class PisolinoAlarmEngine : Service() {
             else context.startService(intent)
         }
         fun stop(context: Context) {
-            context.startService(Intent(context, PisolinoAlarmEngine::class.java).setAction(ACTION_STOP))
+            context.stopService(Intent(context, PisolinoAlarmEngine::class.java))
         }
         fun stopTest(context: Context) {
             context.startService(Intent(context, PisolinoAlarmEngine::class.java).setAction(ACTION_STOP_TEST))
