@@ -622,6 +622,12 @@ class Main : Activity() {
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(14, 30, 39)))
         }
+        // The editor is opened as a temporary Activity from the Tile.
+        // Once the dialog is dismissed (X, V, or system back), close the
+        // Activity so the user returns directly to the Tile, not the app home.
+        dialog.setOnDismissListener {
+            if (!isFinishing) finish()
+        }
         dialog.show()
     }
 
