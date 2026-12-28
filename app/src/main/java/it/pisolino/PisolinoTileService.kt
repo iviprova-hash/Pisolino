@@ -1,7 +1,8 @@
 package it.pisolino
 
-import android.content.Intent
+import android.content.ComponentName
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.ActionBuilders.launchAction
 import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
@@ -11,6 +12,7 @@ import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
 import androidx.wear.protolayout.material3.ButtonColors
+import androidx.wear.protolayout.material3.Typography.BODY_EXTRA_SMALL
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -41,18 +43,12 @@ class PisolinoTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            // Keep the three actions distinct: duplicate deliveries cannot invert sleep state.
+            // State-changing actions remain in the TileService; the editor launches directly.
             when (requestParams.currentState.lastClickableId) {
                 START_ID -> SleepState.startNap(this)
                 STOP_ID -> SleepState.stopNap(this)
-                DIAPER_EDIT_ID -> {
-                    startActivity(
-                        Intent(this, DiaperEditorActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                    )
-                }
                 DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
-                MOON_ID, SUN_ID -> Unit // Reserved interactive targets for future features.
+                MOON_ID, SUN_ID -> Unit
             }
 
             val state = SleepState.snapshot(this)
@@ -78,6 +74,16 @@ class PisolinoTileService : TileService() {
             val diaperIcon = imageResource(R.drawable.ic_diaper)
             val playIcon = imageResource(if (state.isRunning) R.drawable.ic_stop else R.drawable.ic_play)
             val babyIcon = imageResource(R.drawable.ic_baby_face)
+            val darkButtonColors = ButtonColors(
+                containerColor = LayoutColor(0xFF202329.toInt()),
+                iconColor = LayoutColor(0xFFFFFFFF.toInt()),
+                labelColor = LayoutColor(0xFFFFFFFF.toInt()),
+                secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
+            )
+            val editorClickable = clickable(
+                action = launchAction(ComponentName(packageName, DiaperEditorActivity::class.java.name)),
+                id = "edit_diaper_elapsed"
+            )
 
             val layout = materialScopeWithResources(
                 this,
@@ -88,101 +94,68 @@ class PisolinoTileService : TileService() {
                     mainSlot = {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
-                            box(
-                                row(
+                            spacer(height = 3f.dp),
+                            // Three 56dp columns provide 48dp touch targets with 8dp clear gaps.
+                            row(
+                                column(
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = MOON_ID),
-                                        width = 36f.dp,
-                                        height = 36f.dp,
-                                        colors = ButtonColors(
-                                            containerColor = LayoutColor(0xFF202329.toInt()),
-                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
-                                        ),
+                                        width = 48f.dp,
+                                        height = 48f.dp,
+                                        colors = darkButtonColors,
                                         iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
-                                    spacer(width = 5f.dp),
-                                    text(nextNap.layoutString, typography = TITLE_MEDIUM),
-                                    width = 156f.dp,
-                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_EXTRA_SMALL),
+                                    width = 56f.dp,
+                                    horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
-                                width = expand(),
-                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
-                            ),
-                            box(
-                                row(
+                                column(
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = SUN_ID),
-                                        width = 36f.dp,
-                                        height = 36f.dp,
-                                        colors = ButtonColors(
-                                            containerColor = LayoutColor(0xFF202329.toInt()),
-                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
-                                        ),
+                                        width = 48f.dp,
+                                        height = 48f.dp,
+                                        colors = darkButtonColors,
                                         iconContent = { icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
-                                    spacer(width = 5f.dp),
-                                    text(sinceLast.layoutString, typography = TITLE_MEDIUM),
-                                    width = 156f.dp,
-                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                    text(sinceLast.layoutString, typography = BODY_EXTRA_SMALL),
+                                    width = 56f.dp,
+                                    horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
-                                width = expand(),
-                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
+                                column(
+                                    iconButton(
+                                        onClick = editorClickable,
+                                        width = 48f.dp,
+                                        height = 48f.dp,
+                                        colors = darkButtonColors,
+                                        iconContent = { icon(diaperIcon, width = 25f.dp, height = 25f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
+                                    ),
+                                    text(diaperElapsed.layoutString, typography = BODY_EXTRA_SMALL),
+                                    width = 56f.dp,
+                                    horizontalAlignment = HORIZONTAL_ALIGN_CENTER
+                                ),
+                                horizontalAlignment = androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER,
+                                verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
-                            box(
-                                row(
-                                    iconButton(
-                                        onClick = clickable(action = loadAction(), id = DIAPER_EDIT_ID),
-                                        width = 36f.dp,
-                                        height = 36f.dp,
-                                        colors = ButtonColors(
-                                            containerColor = LayoutColor(0xFF202329.toInt()),
-                                            iconColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            labelColor = LayoutColor(0xFFFFFFFF.toInt()),
-                                            secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
-                                        ),
-                                        iconContent = {
-                                            icon(diaperIcon, width = 27f.dp, height = 27f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt()))
-                                        }
+                            spacer(height = 3f.dp),
+                            row(
+                                iconButton(
+                                    onClick = clickable(
+                                        action = loadAction(),
+                                        id = if (state.isRunning) STOP_ID else START_ID
                                     ),
-                                    spacer(width = 5f.dp),
-                                    text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
-                                    width = 156f.dp,
-                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                    width = 48f.dp,
+                                    height = 48f.dp,
+                                    iconContent = { icon(playIcon, width = 19f.dp, height = 19f.dp) }
                                 ),
-                                width = expand(),
-                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
-                            ),
-                            spacer(height = 8f.dp),
-                            box(
-                                row(
-                                    iconButton(
-                                        onClick = clickable(
-                                            action = loadAction(),
-                                            id = if (state.isRunning) STOP_ID else START_ID
-                                        ),
-                                        width = 36f.dp,
-                                        height = 36f.dp,
-                                        iconContent = {
-                                            icon(playIcon, width = 17f.dp, height = 17f.dp)
-                                        }
-                                    ),
-                                    spacer(width = 10f.dp),
-                                    iconButton(
-                                        onClick = clickable(action = loadAction(), id = DIAPER_NOW_ID),
-                                        width = 36f.dp,
-                                        height = 36f.dp,
-                                        iconContent = {
-                                            icon(babyIcon, width = 18f.dp, height = 18f.dp)
-                                        }
-                                    ),
-                                    verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+                                spacer(width = 16f.dp),
+                                iconButton(
+                                    onClick = clickable(action = loadAction(), id = DIAPER_NOW_ID),
+                                    width = 48f.dp,
+                                    height = 48f.dp,
+                                    iconContent = { icon(babyIcon, width = 20f.dp, height = 20f.dp) }
                                 ),
-                                width = expand(),
-                                horizontalAlignment = HORIZONTAL_ALIGN_CENTER
+                                horizontalAlignment = androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER,
+                                verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
                             width = expand(),
                             height = expand(),
@@ -202,7 +175,6 @@ class PisolinoTileService : TileService() {
     companion object {
         private const val START_ID = "start_sleep"
         private const val STOP_ID = "stop_sleep"
-        private const val DIAPER_EDIT_ID = "edit_diaper_elapsed"
         private const val DIAPER_NOW_ID = "record_diaper_now"
         private const val MOON_ID = "moon_future_action"
         private const val SUN_ID = "sun_future_action"
