@@ -2,6 +2,9 @@ package it.pisolino
 
 import android.app.Activity
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -25,9 +28,15 @@ class PisolinoAlarmActivity : Activity() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
+    private val stopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { stopAlarm("Interrotta da nuovo pisolino") }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val stopFilter = IntentFilter(ACTION_STOP)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(stopReceiver, stopFilter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(stopReceiver, stopFilter)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
@@ -153,6 +162,7 @@ class PisolinoAlarmActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(stopReceiver) }
         handler.removeCallbacksAndMessages(null)
         runCatching { player?.release() }
         runCatching { vibrator?.cancel() }
@@ -163,6 +173,7 @@ class PisolinoAlarmActivity : Activity() {
 
     companion object {
         const val EXTRA_TEST = "extra_alarm_activity_test"
+        const val ACTION_STOP = "it.pisolino.alarm.STOP_FULLSCREEN"
         private const val TEST_DURATION_MS = 20_000L
 
         fun launchTest(context: Context) {
