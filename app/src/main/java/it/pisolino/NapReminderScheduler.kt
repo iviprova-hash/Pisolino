@@ -307,3 +307,13 @@ class NapReminderRestoreReceiver : BroadcastReceiver() {
         SleepState.cleanupExpiredHistory(context)
     }
 }
+
+class ExactAlarmPermissionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+            NapReminderScheduler.restore(context)
+            androidx.wear.tiles.TileService.getUpdater(context)
+                .requestUpdate(PisolinoTileService::class.java)
+        }
+    }
+}
