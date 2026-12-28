@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh]
+    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh, feature/watch-alarm-test]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -3,6 +3,7 @@ package it.pisolino
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.graphics.drawable.ColorDrawable
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,11 +29,14 @@ import android.widget.TextView
 import androidx.wear.tiles.TileService
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 class Main : Activity() {
     private var showingHistory = false
     private var showingAlarmSettings = false
+    private var showingAlarmTest = false
+    private var simulatedNapEnd = System.currentTimeMillis()
     private var exactPermissionDialogShown = false
 
     override fun onCreate(state: Bundle?) {
@@ -62,6 +66,7 @@ class Main : Activity() {
 
     override fun onBackPressed() {
         when {
+            showingAlarmTest -> { showingAlarmTest = false; showingAlarmSettings = true; render() }
             showingAlarmSettings -> { showingAlarmSettings = false; render() }
             showingHistory -> { showingHistory = false; render() }
             else -> super.onBackPressed()
@@ -92,6 +97,7 @@ class Main : Activity() {
         when {
             showingHistory -> renderHistory()
             showingAlarmSettings -> renderAlarmSettings()
+            showingAlarmTest -> renderAlarmTest()
             else -> renderHome()
         }
     }
@@ -348,6 +354,11 @@ class Main : Activity() {
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
+        scrollContent.addView(actionButton("Test sveglia e diagnostica") {
+            showingAlarmTest = true
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8); bottomMargin = dp(5) })
+
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(makeRoundButton(
@@ -356,6 +367,93 @@ class Main : Activity() {
             Color.rgb(34, 57, 67),
             Color.rgb(181, 202, 207)
         ) { showingAlarmSettings = false; render() },
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                topMargin = dp(3)
+                bottomMargin = dp(2)
+            })
+        setContentView(root)
+    }
+
+
+    private fun renderAlarmTest() {
+        val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test sveglia" },
+            LinearLayout.LayoutParams(-1, dp(34)))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Fine pisolino simulata"
+            setPadding(0, dp(4), 0, dp(3))
+        })
+        content.addView(actionButton("Orario: ${SleepState.formatClock(simulatedNapEnd)} · Cambia") {
+            val calendar = Calendar.getInstance().apply { timeInMillis = simulatedNapEnd }
+            TimePickerDialog(this, { _, hour, minute ->
+                val selected = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+                }
+                simulatedNapEnd = selected.timeInMillis
+                renderAlarmTest()
+            }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), true).show()
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(5) })
+
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Prove con il normale intervallo"
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        content.addView(actionButton("Prova avviso +90 min") {
+            NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(90))
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
+        content.addView(actionButton("Prova avviso +120 min") {
+            NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(120))
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
+        content.addView(actionButton("Prova entrambi (+90 e +120)") {
+            NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(90, 120))
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(8) })
+
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Prova rapida: usa lo stesso ricevitore e canale, dopo circa 1 minuto."
+            setPadding(0, dp(4), 0, dp(3))
+        })
+        content.addView(actionButton("Avvia test rapido (1 minuto)") {
+            NapReminderTestScheduler.scheduleQuick(this, 1)
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(8) })
+
+        content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Esito e diagnostica"
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        NapReminderTestScheduler.report(this).forEach { line ->
+            content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+                text = line
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        content.addView(actionButton("Annulla / azzera test") {
+            NapReminderTestScheduler.cancel(this)
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8); bottomMargin = dp(5) })
+
+        root.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeRoundButton(
+            AppIcon.BACK,
+            "Indietro",
+            Color.rgb(34, 57, 67),
+            Color.rgb(181, 202, 207)
+        ) { showingAlarmTest = false; showingAlarmSettings = true; render() },
             LinearLayout.LayoutParams(dp(38), dp(38)).apply {
                 topMargin = dp(3)
                 bottomMargin = dp(2)

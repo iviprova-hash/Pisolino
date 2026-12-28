@@ -164,6 +164,13 @@ object NapReminderScheduler {
 
 class NapReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra(NapReminderTestScheduler.EXTRA_IS_TEST, false)) {
+            NapReminderTestScheduler.onAlarmReceived(
+                context,
+                intent.getStringExtra(NapReminderTestScheduler.EXTRA_TEST_SLOT) ?: "quick"
+            )
+            return
+        }
         val end = intent.getLongExtra("extra_nap_end", 0L)
         val minutes = intent.getIntExtra("extra_offset_minutes", 0)
         if (end > 0L) NapReminderScheduler.deliver(context, end, minutes)
