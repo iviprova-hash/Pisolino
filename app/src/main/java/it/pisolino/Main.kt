@@ -46,7 +46,8 @@ class Main : Activity() {
     private var showingAlarmTest = false
     private var showingRingtoneSettings = false
     private var exactPermissionDialogShown = false
-    private var lastSoundTapAt = 0L
+    private var soundTapHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingSoundTap: Runnable? = null
     private var previewPlayer: MediaPlayer? = null
 
     override fun onCreate(state: Bundle?) {
@@ -427,15 +428,21 @@ class Main : Activity() {
         }
         addGridRow(
             alarmIconButton(AppIcon.SOUND, "Solo suono · doppio tocco per suoneria", mode == AlarmPreferences.Mode.SOUND_ONLY) {
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastSoundTapAt in 1..450) {
-                    lastSoundTapAt = 0L
+                pendingSoundTap?.let { soundTapHandler.removeCallbacks(it) }
+                val action = Runnable {
+                    AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_ONLY)
+                    renderAlarmSettings()
+                    pendingSoundTap = null
+                }
+                if (pendingSoundTap != null) {
+                    soundTapHandler.removeCallbacks(action)
+                    pendingSoundTap?.let { soundTapHandler.removeCallbacks(it) }
+                    pendingSoundTap = null
                     showingRingtoneSettings = true
                     render()
                 } else {
-                    lastSoundTapAt = now
-                    AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_ONLY)
-                    renderAlarmSettings()
+                    pendingSoundTap = action
+                    soundTapHandler.postDelayed(action, 450L)
                 }
             },
             alarmIconButton(AppIcon.SOUND_VIBRATE, "Suono e vibrazione", mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE) {
@@ -811,6 +818,7 @@ class Main : Activity() {
     }
 
     override fun onDestroy() {
+        pendingSoundTap?.let { soundTapHandler.removeCallbacks(it) }
         stopPreview()
         super.onDestroy()
     }
