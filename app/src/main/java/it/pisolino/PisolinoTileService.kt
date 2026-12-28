@@ -1,9 +1,8 @@
 package it.pisolino
 
-import android.content.ComponentName
+import android.content.Intent
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
-import androidx.wear.protolayout.ActionBuilders.launchAction
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
@@ -12,7 +11,7 @@ import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
 import androidx.wear.protolayout.material3.ButtonColors
-import androidx.wear.protolayout.material3.Typography.BODY_SMALL
+import androidx.wear.protolayout.material3.Typography.BODY_MEDIUM
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -48,6 +47,11 @@ class PisolinoTileService : TileService() {
                 START_ID -> SleepState.startNap(this)
                 STOP_ID -> SleepState.stopNap(this)
                 DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
+                EDIT_DIAPER_ID -> startActivity(
+                    Intent(this, DiaperEditorActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                )
                 MOON_ID, SUN_ID -> Unit
             }
 
@@ -80,10 +84,7 @@ class PisolinoTileService : TileService() {
                 labelColor = LayoutColor(0xFFFFFFFF.toInt()),
                 secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
             )
-            val editorClickable = clickable(
-                action = launchAction(ComponentName(packageName, DiaperEditorActivity::class.java.name)),
-                id = "edit_diaper_elapsed"
-            )
+            val editorClickable = clickable(action = loadAction(), id = EDIT_DIAPER_ID)
 
             val layout = materialScopeWithResources(
                 this,
@@ -105,7 +106,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
-                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_SMALL, maxLines = 2),
+                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_MEDIUM, maxLines = 2),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
@@ -117,7 +118,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
-                                    text(sinceLast.layoutString, typography = BODY_SMALL),
+                                    text(sinceLast.layoutString, typography = BODY_MEDIUM, maxLines = 2),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
@@ -129,13 +130,13 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(diaperIcon, width = 25f.dp, height = 25f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
                                     ),
-                                    text(diaperElapsed.layoutString, typography = BODY_SMALL),
+                                    text(diaperElapsed.layoutString, typography = BODY_MEDIUM, maxLines = 2),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
-                            spacer(height = 7f.dp),
+                            spacer(height = 5f.dp),
                             row(
                                 iconButton(
                                     onClick = clickable(
@@ -174,6 +175,7 @@ class PisolinoTileService : TileService() {
         private const val START_ID = "start_sleep"
         private const val STOP_ID = "stop_sleep"
         private const val DIAPER_NOW_ID = "record_diaper_now"
+        private const val EDIT_DIAPER_ID = "edit_diaper_elapsed"
         private const val MOON_ID = "moon_future_action"
         private const val SUN_ID = "sun_future_action"
     }
