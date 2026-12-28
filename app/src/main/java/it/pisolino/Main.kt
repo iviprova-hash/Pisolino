@@ -229,8 +229,9 @@ class Main : Activity() {
                     path.moveTo(7f, 9f); path.lineTo(10f, 9f); path.lineTo(14f, 5f); path.lineTo(14f, 19f); path.lineTo(10f, 15f); path.lineTo(7f, 15f); path.close()
                     canvas.drawPath(path, paint)
                     canvas.drawArc(RectF(12f, 7f, 19f, 17f), -55f, 110f, false, paint)
-                    canvas.drawArc(RectF(0f, 4f, 8f, 20f), -65f, -130f, false, paint)
-                    canvas.drawArc(RectF(16f, 4f, 24f, 20f), -65f, 130f, false, paint)
+                    // Vibration parentheses: left opens inward as "(", right as ")".
+                    canvas.drawArc(RectF(0f, 4f, 8f, 20f), -65f, 130f, false, paint)
+                    canvas.drawArc(RectF(16f, 4f, 24f, 20f), -65f, -130f, false, paint)
                 }
                 AppIcon.VIBRATE -> {
                     paint.style = Paint.Style.STROKE
