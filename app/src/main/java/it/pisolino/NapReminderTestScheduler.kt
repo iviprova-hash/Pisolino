@@ -121,7 +121,7 @@ object NapReminderTestScheduler {
         if (p.getLong("started", 0L) == 0L) return listOf("Nessun test eseguito.")
         val lines = mutableListOf("Tipo: ${p.getString("type", "—")}", "Modalità: ${p.getString("mode", "—")}", "Riferimento: ${clock(p.getLong("reference", 0L))}")
         p.getString("error", null)?.let { lines += it }
-        listOf(QUICK, NINETY, ONE_TWENTY).forEach { s ->
+        listOf(QUICK, FIRST, SECOND).forEach { s ->
             p.getString("scheduled_$s", null)?.let { lines += "Programmazione $s: $it" }
             p.getString("alarm_$s", null)?.let { lines += "Allarme $s: $it" }
             p.getString("notification_$s", null)?.let { lines += "Notifica $s: $it" }
