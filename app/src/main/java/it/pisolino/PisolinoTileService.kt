@@ -1,5 +1,6 @@
 package it.pisolino
 
+import android.content.Intent
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
@@ -43,7 +44,13 @@ class PisolinoTileService : TileService() {
             when (requestParams.currentState.lastClickableId) {
                 START_ID -> SleepState.startNap(this)
                 STOP_ID -> SleepState.stopNap(this)
-                DIAPER_ID -> SleepState.recordDiaperChange(this)
+                DIAPER_ID -> {
+                    startActivity(
+                        Intent(this, Main::class.java)
+                            .putExtra(Main.EXTRA_OPEN_DIAPER_EDITOR, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    )
+                }
             }
 
             val state = SleepState.snapshot(this)
