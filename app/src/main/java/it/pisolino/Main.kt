@@ -45,19 +45,6 @@ class Main : Activity() {
         NapHistoryCleanup.schedule(this)
         SleepState.cleanupExpiredHistory(this)
         render()
-        if (intent.getBooleanExtra(EXTRA_OPEN_DIAPER_EDITOR, false)) {
-            intent.removeExtra(EXTRA_OPEN_DIAPER_EDITOR)
-            showDiaperEditor()
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_DIAPER_EDITOR, false)) {
-            intent.removeExtra(EXTRA_OPEN_DIAPER_EDITOR)
-            showDiaperEditor()
-        }
     }
 
     override fun onResume() {
@@ -626,82 +613,6 @@ class Main : Activity() {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(14, 30, 39)))
     }
 
-    private fun showDiaperEditor() {
-        val snapshot = SleepState.snapshot(this)
-        val elapsed = if (snapshot.diaperLast > 0L) {
-            (snapshot.now - snapshot.diaperLast).coerceAtLeast(0L)
-        } else 0L
-        val totalMinutes = (elapsed / 60_000L).coerceAtLeast(0L)
-        val hours = (totalMinutes / 60L).coerceAtMost(72L).toInt()
-        val minutes = (totalMinutes % 60L).toInt()
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(10), dp(14), dp(8))
-        }
-        content.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Ultimo cambio"
-        })
-        content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
-            text = "Modifica il tempo trascorso"
-            setPadding(0, dp(5), 0, dp(8))
-        })
-        val pickers = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val hourPicker = NumberPicker(this).apply {
-            minValue = 0
-            maxValue = 72
-            value = hours
-            wrapSelectorWheel = false
-            contentDescription = "Ore trascorse"
-        }
-        val minutePicker = NumberPicker(this).apply {
-            minValue = 0
-            maxValue = 59
-            value = minutes
-            wrapSelectorWheel = true
-            contentDescription = "Minuti trascorsi"
-        }
-        pickers.addView(hourPicker, LinearLayout.LayoutParams(dp(82), dp(112)))
-        pickers.addView(makeText(12f, Color.WHITE).apply { text = "h" },
-            LinearLayout.LayoutParams(dp(18), dp(112)))
-        pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(82), dp(112)))
-        pickers.addView(makeText(12f, Color.WHITE).apply { text = "min" },
-            LinearLayout.LayoutParams(dp(28), dp(112)))
-        content.addView(pickers)
-
-        val dialog = AlertDialog.Builder(this).setView(content).create()
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        controls.addView(makeRoundButton(AppIcon.CLOSE, "Annulla modifica",
-            Color.rgb(55, 62, 70), Color.WHITE) { dialog.dismiss() },
-            LinearLayout.LayoutParams(dp(44), dp(44)))
-        controls.addView(makeRoundButton(AppIcon.CHECK, "Conferma modifica",
-            Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
-            val elapsedMs = (hourPicker.value * 60L + minutePicker.value) * 60_000L
-            SleepState.setDiaperElapsed(this, elapsedMs)
-            TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
-            dialog.dismiss()
-            render()
-        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(26) })
-        content.addView(controls)
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(14, 30, 39)))
-        }
-        // The editor is opened as a temporary Activity from the Tile.
-        // Once the dialog is dismissed (X, V, or system back), close the
-        // Activity so the user returns directly to the Tile, not the app home.
-        dialog.setOnDismissListener {
-            if (!isFinishing) finish()
-        }
-        dialog.show()
-    }
-
     private fun toggleNap() {
         val wasRunning = SleepState.snapshot(this).isRunning
         SleepState.toggle(this)
@@ -731,6 +642,5 @@ class Main : Activity() {
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 1001
-        const val EXTRA_OPEN_DIAPER_EDITOR = "open_diaper_editor"
     }
 }
