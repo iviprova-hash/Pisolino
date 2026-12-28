@@ -104,7 +104,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
-                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_EXTRA_SMALL),
+                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_EXTRA_SMALL, maxLines = 2),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
