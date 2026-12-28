@@ -38,7 +38,7 @@ class DiaperEditorActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
             setBackgroundColor(Color.rgb(8, 17, 25))
             clipChildren = false
             clipToPadding = false
@@ -51,7 +51,7 @@ class DiaperEditorActivity : Activity() {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(-1, dp(22)))
+        }, LinearLayout.LayoutParams(-1, dp(18)))
 
         root.addView(TextView(this).apply {
             text = "Tempo trascorso"
@@ -59,7 +59,7 @@ class DiaperEditorActivity : Activity() {
             setTextColor(Color.rgb(181, 202, 207))
             gravity = Gravity.CENTER
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(-1, dp(17)))
+        }, LinearLayout.LayoutParams(-1, dp(14)))
 
         val pickers = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -83,14 +83,14 @@ class DiaperEditorActivity : Activity() {
             contentDescription = "Minuti trascorsi"
             descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
         }
-        pickers.addView(hourPicker, LinearLayout.LayoutParams(dp(56), dp(82)))
+        pickers.addView(hourPicker, LinearLayout.LayoutParams(dp(48), dp(68)))
         pickers.addView(TextView(this).apply {
             text = "h"
             textSize = 11f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(12), dp(82)))
+        }, LinearLayout.LayoutParams(dp(10), dp(68)))
         pickers.addView(minutePicker, LinearLayout.LayoutParams(dp(56), dp(82)))
         pickers.addView(TextView(this).apply {
             text = "min"
@@ -98,10 +98,10 @@ class DiaperEditorActivity : Activity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(22), dp(82)))
-        root.addView(pickers, LinearLayout.LayoutParams(-2, dp(82)).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(2)
+        }, LinearLayout.LayoutParams(dp(18), dp(68)))
+        root.addView(pickers, LinearLayout.LayoutParams(-2, dp(68)).apply {
+            topMargin = dp(1)
+            bottomMargin = dp(1)
         })
 
         val actions = LinearLayout(this).apply {
@@ -110,16 +110,16 @@ class DiaperEditorActivity : Activity() {
         }
         actions.addView(actionButton("×", Color.rgb(55, 62, 70), Color.WHITE) {
             finish()
-        }, LinearLayout.LayoutParams(dp(38), dp(38)))
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
         actions.addView(actionButton("✓", Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
             val elapsedMs = (hourPicker.value * 60L + minutePicker.value) * 60_000L
             SleepState.setDiaperElapsed(this, elapsedMs)
             TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
             finish()
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            marginStart = dp(18)
+        }, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+            marginStart = dp(16)
         })
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(40)).apply {
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(36)).apply {
             topMargin = dp(2)
         })
 
@@ -134,7 +134,7 @@ class DiaperEditorActivity : Activity() {
     ): View =
         TextView(this).apply {
             text = symbol
-            textSize = 22f
+            textSize = 20f
             setTextColor(foregroundColor)
             gravity = Gravity.CENTER
             includeFontPadding = false
