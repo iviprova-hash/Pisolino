@@ -19,8 +19,8 @@ object NapReminderTestScheduler {
     const val EXTRA_TEST_SLOT = "extra_test_slot"
     private const val PREFS = "nap_reminder_test"
     private const val QUICK = "quick"
-    private const val NINETY = "90"
-    private const val ONE_TWENTY = "120"
+    private const val FIRST = "first"
+    private const val SECOND = "second"
     private const val ID_QUICK = 990
     private const val ID_90 = 991
     private const val ID_120 = 992
@@ -30,9 +30,8 @@ object NapReminderTestScheduler {
         schedule(context, listOf(QUICK to trigger), trigger)
     }
 
-    fun scheduleOffsets(context: Context, simulatedNapEnd: Long, offsets: List<Int>) {
-        val tests = offsets.distinct().filter { it == 90 || it == 120 }.map { (if (it == 90) NINETY else ONE_TWENTY) to simulatedNapEnd + it * 60_000L }
-        if (tests.isNotEmpty()) schedule(context, tests, simulatedNapEnd)
+    fun schedulePair(context: Context, first: Long, second: Long) {
+        schedule(context, listOf(FIRST to first, SECOND to second), first)
     }
 
     private fun schedule(context: Context, tests: List<Pair<String, Long>>, reference: Long) {
@@ -40,7 +39,7 @@ object NapReminderTestScheduler {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().clear().putLong("started", System.currentTimeMillis()).putLong("reference", reference)
             .putString("mode", AlarmPreferences.mode(context).name)
-            .putString("type", if (tests.any { it.first == QUICK }) "Rapido" else "Intervallo").commit()
+            .putString("type", if (tests.any { it.first == QUICK }) "Rapido" else "Doppia sveglia (+1 minuto)").commit()
         val manager = context.getSystemService(AlarmManager::class.java)
         if (manager == null) { put(context, "error", "ERRORE: AlarmManager non disponibile"); return }
         if (!NapReminderScheduler.canScheduleExact(context)) {
@@ -88,7 +87,7 @@ object NapReminderTestScheduler {
             if (channel.importance == NotificationManager.IMPORTANCE_NONE) " · DISATTIVATO" else if (sound && channel.sound == null) " · SUONO NON ABILITATO" else if (vibration && !channel.shouldVibrate()) " · VIBRAZIONE NON ABILITATA" else "")
         val open = PendingIntent.getActivity(context, code(slot) + 40, Intent(context, Main::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val title = when (slot) { NINETY -> "Test avviso +90 minuti"; ONE_TWENTY -> "Test avviso +120 minuti"; else -> "Test rapido sveglia" }
+        val title = when (slot) { FIRST -> "Prima sveglia"; SECOND -> "Seconda sveglia (+1 minuto)"; else -> "Test rapido sveglia" }
         val notification = Notification.Builder(context, AlarmPreferences.channelId(context)).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("TEST · Pisolino").setContentText(title).setCategory(Notification.CATEGORY_ALARM)
             .setAutoCancel(false).setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).build()
@@ -103,13 +102,13 @@ object NapReminderTestScheduler {
     fun cancel(context: Context) {
         cancelPending(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        listOf(QUICK, NINETY, ONE_TWENTY).forEach { manager?.cancel(code(it)) }
+        listOf(QUICK, FIRST, SECOND).forEach { manager?.cancel(code(it)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun cancelPending(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        listOf(QUICK, NINETY, ONE_TWENTY).forEach { slot ->
+        listOf(QUICK, FIRST, SECOND).forEach { slot ->
             val pi = PendingIntent.getBroadcast(context, code(slot),
                 Intent(context, NapReminderReceiver::class.java).putExtra(EXTRA_IS_TEST, true).putExtra(EXTRA_TEST_SLOT, slot),
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
@@ -133,6 +132,6 @@ object NapReminderTestScheduler {
     }
 
     private fun put(c: Context, k: String, v: String) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(k, v).commit() }
-    private fun code(s: String) = when (s) { NINETY -> ID_90; ONE_TWENTY -> ID_120; else -> ID_QUICK }
+    private fun code(s: String) = when (s) { FIRST -> ID_90; SECOND -> ID_120; else -> ID_QUICK }
     private fun clock(t: Long) = if (t <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(t))
 }
