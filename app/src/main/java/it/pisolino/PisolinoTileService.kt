@@ -3,7 +3,6 @@ package it.pisolino
 import android.content.ComponentName
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.ActionBuilders.launchAction
-import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.TimelineBuilders.Timeline
@@ -133,7 +132,6 @@ class PisolinoTileService : TileService() {
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
-                                horizontalAlignment = androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER,
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
                             spacer(height = 3f.dp),
@@ -154,7 +152,6 @@ class PisolinoTileService : TileService() {
                                     height = 48f.dp,
                                     iconContent = { icon(babyIcon, width = 20f.dp, height = 20f.dp) }
                                 ),
-                                horizontalAlignment = androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER,
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
                             width = expand(),
