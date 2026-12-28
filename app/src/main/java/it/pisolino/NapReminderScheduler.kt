@@ -687,7 +687,8 @@ object NapReminderScheduler {
                 " · " + (p.getString("delivery_$slot", "In attesa") ?: "In attesa")
         }
         lines += "Test su stessi receiver/canali; ID e preferenze separati dalla produzione."
-        lines += "Test motore: " + (p.getString("engine_test", "Sequenza non avviata") ?: "Sequenza non avviata")\n        lines += PisolinoAlarmEngine.diagnostic(context)
+        lines += "Test motore: " + (p.getString("engine_test", "Sequenza non avviata") ?: "Sequenza non avviata")
+        lines += PisolinoAlarmEngine.diagnostic(context)
         lines += "La riproduzione effettiva resta da verificare fisicamente sul Galaxy Watch."
         return lines
     }
