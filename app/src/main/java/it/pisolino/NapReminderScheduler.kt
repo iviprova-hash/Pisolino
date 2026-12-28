@@ -651,9 +651,31 @@ object NapReminderScheduler {
             .putString("delivery_$slot", status).commit()
     }
 
+    @Synchronized
+    fun testAlarmEngineNow(context: Context) {
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        p.edit().putBoolean(TEST_ACTIVE, true).putBoolean(TEST_NAP_STARTED, false)
+            .putLong("started", System.currentTimeMillis())
+            .putString("result", "Test motore audio manuale · massimo 20 secondi").commit()
+        if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
+            p.edit().putString("result", "Modalità silenziosa: nessuna emissione prevista").commit()
+            return
+        }
+        try {
+            PisolinoAlarmEngine.start(context, 90, test = true, durationOverrideMs = 20_000L)
+            p.edit().putString("engine_test", "Avvio richiesto · 20 secondi").commit()
+        } catch (error: Exception) {
+            p.edit().putString("engine_test", "ERRORE · ${error.javaClass.simpleName}").commit()
+        }
+        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+    }
+
     fun testReport(context: Context): List<String> {
         val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        if (p.getLong("started", 0L) == 0L) return listOf("Nessun test eseguito.")
+        if (p.getLong("started", 0L) == 0L) {
+            return listOf("Nessun test sequenziale eseguito.", "Motore audio:") +
+                PisolinoAlarmEngine.diagnostic(context)
+        }
         val lines = mutableListOf(
             "Sequenza: notifica +1 · sveglia +2 · notifica +3 · sveglia +4 min",
             "Modalità sveglia: " + AlarmPreferences.mode(context).label,
@@ -665,7 +687,7 @@ object NapReminderScheduler {
                 " · " + (p.getString("delivery_$slot", "In attesa") ?: "In attesa")
         }
         lines += "Test su stessi receiver/canali; ID e preferenze separati dalla produzione."
-        lines += PisolinoAlarmEngine.diagnostic(context)
+        lines += "Test motore: " + (p.getString("engine_test", "Sequenza non avviata") ?: "Sequenza non avviata")\n        lines += PisolinoAlarmEngine.diagnostic(context)
         lines += "La riproduzione effettiva resta da verificare fisicamente sul Galaxy Watch."
         return lines
     }
