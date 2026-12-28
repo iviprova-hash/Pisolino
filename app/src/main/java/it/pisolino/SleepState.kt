@@ -18,7 +18,6 @@ object SleepState {
     private const val KEY_DIAPER_LAST = "diaper_last"
     private const val NAP_HISTORY_LIMIT = 100
     private const val HISTORY_RETENTION_MS = 48L * 60L * 60L * 1000L
-    private const val DIAPER_TAP_DEBOUNCE_MS = 1_500L
 
     private const val NEXT_EARLY_MS = 90L * 60L * 1000L
     private const val NEXT_LATE_MS = 120L * 60L * 1000L
@@ -135,12 +134,12 @@ object SleepState {
         NapReminderScheduler.schedule(context, now)
     }
 
-    fun recordDiaperChange(context: Context, now: Long = System.currentTimeMillis()) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val previous = prefs.getLong(KEY_DIAPER_LAST, 0L)
-        // Ignore an immediate duplicate delivery of the same Tile tap.
-        if (previous > 0L && now >= previous && now - previous < DIAPER_TAP_DEBOUNCE_MS) return
-        prefs.edit().putLong(KEY_DIAPER_LAST, now).apply()
+    /** Stores a manually selected elapsed time since the last diaper change. */
+    fun setDiaperElapsed(context: Context, elapsedMs: Long, now: Long = System.currentTimeMillis()) {
+        val safeElapsed = elapsedMs.coerceAtLeast(0L)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_DIAPER_LAST, (now - safeElapsed).coerceAtLeast(0L))
+            .commit()
     }
 
     /** Deletes completed nap records and last-nap summary, but never stops a running nap. */
