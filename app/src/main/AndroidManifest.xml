@@ -8,7 +8,7 @@
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <activity
             android:name=".DiaperEditorActivity"
-            android:exported="false"
+            android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="it.pisolino.diapereditor"
