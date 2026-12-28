@@ -5,17 +5,11 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
@@ -24,8 +18,6 @@ import android.widget.TextView
 
 /** Dedicated full-screen alarm UI. Audio and vibration live while this Activity is visible. */
 class PisolinoAlarmActivity : Activity() {
-    private var player: MediaPlayer? = null
-    private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
     private val stopReceiver = object : BroadcastReceiver() {
@@ -62,7 +54,7 @@ class PisolinoAlarmActivity : Activity() {
             .putLong("engine_started", System.currentTimeMillis()).commit()
         renderAlarmUi(isTest)
         try {
-            startAlarmOutput()
+            PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
             val duration = if (isTest) TEST_DURATION_MS else AlarmPreferences.durationMs(this)
             handler.postDelayed({ stopAlarm("Arresto automatico") }, duration)
         } catch (error: Exception) {
@@ -104,56 +96,11 @@ class PisolinoAlarmActivity : Activity() {
         setContentView(root)
     }
 
-    private fun startAlarmOutput() {
-        val mode = AlarmPreferences.mode(this)
-        val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
-        val vibration = mode == AlarmPreferences.Mode.VIBRATE_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
-        if (sound) {
-            val mp = MediaPlayer()
-            player = mp
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
-            mp.isLooping = true
-            val volume = AlarmPreferences.volume(this)
-            mp.setVolume(volume, volume)
-            mp.setDataSource(this, AlarmPreferences.alarmUri(this))
-            mp.setOnPreparedListener { it.start() }
-            mp.setOnErrorListener { _, _, _ -> stopAlarm("Errore riproduzione audio"); true }
-            mp.prepareAsync()
-        }
-        if (vibration) startVibration()
-    }
-
-    private fun startVibration() {
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        val v = vibrator
-        if (v?.hasVibrator() == true) {
-            val pattern = longArrayOf(0, 650, 350, 650, 350, 900)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createWaveform(pattern, 0))
-            } else {
-                @Suppress("DEPRECATION")
-                v.vibrate(pattern, 0)
-            }
-        }
-    }
-
     private fun stopAlarm(reason: String) {
         if (stopped) return
         stopped = true
         handler.removeCallbacksAndMessages(null)
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
-        runCatching { vibrator?.cancel() }
-        vibrator = null
+        PisolinoAlarmEngine.stop(this)
         getSharedPreferences("nap_alarm_engine", MODE_PRIVATE).edit()
             .putString("engine_state", reason)
             .putString("engine_audio", "STOPPED")
@@ -168,10 +115,6 @@ class PisolinoAlarmActivity : Activity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopReceiver) }
         handler.removeCallbacksAndMessages(null)
-        runCatching { player?.release() }
-        runCatching { vibrator?.cancel() }
-        player = null
-        vibrator = null
         super.onDestroy()
     }
 
