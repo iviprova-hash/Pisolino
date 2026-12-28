@@ -355,6 +355,8 @@ class Main : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
         scrollContent.addView(actionButton("Test sveglia e diagnostica") {
+            val predicted = SleepState.snapshot(this).nextNapEarly
+            simulatedNapEnd = predicted.takeIf { it > 0L } ?: System.currentTimeMillis()
             showingAlarmTest = true
             showingAlarmSettings = false
             render()
@@ -368,38 +370,34 @@ class Main : Activity() {
             Color.rgb(34, 57, 67),
             Color.rgb(181, 202, 207)
         ) { showingAlarmSettings = false; render() },
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-                topMargin = dp(3)
-                bottomMargin = dp(2)
-            })
-        setContentView(root)
-    }
-
-
-    private fun renderAlarmTest() {
+            LinearLayout.Layo    private fun renderAlarmTest() {
+        val secondAlarm = simulatedNapEnd + 60_000L
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test sveglia" },
+        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test doppia sveglia" },
             LinearLayout.LayoutParams(-1, dp(34)))
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply { text = "Fine pisolino simulata"; setPadding(0, dp(4), 0, dp(3)) })
-        content.addView(actionButton("Orario: ${SleepState.formatClock(simulatedNapEnd)} · Cambia") {
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Primo orario predetto · modificabile"; setPadding(0, dp(4), 0, dp(3))
+        })
+        content.addView(actionButton("PRIMA  ${SleepState.formatClock(simulatedNapEnd)} · Cambia") {
             val calendar = Calendar.getInstance().apply { timeInMillis = simulatedNapEnd }
             TimePickerDialog(this, { _, hour, minute ->
                 simulatedNapEnd = Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
                 }.timeInMillis
                 renderAlarmTest()
             }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), true).show()
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(5) })
-        content.addView(actionButton("Prova avviso +90 min") { NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(90)); renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
-        content.addView(actionButton("Prova avviso +120 min") { NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(120)); renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
-        content.addView(actionButton("Prova entrambi (+90 e +120)") { NapReminderTestScheduler.scheduleOffsets(this, simulatedNapEnd, listOf(90, 120)); renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(8) })
+        content.addView(makeText(12f, Color.rgb(125, 226, 211), Typeface.BOLD).apply {
+            text = "SECONDA  ${SleepState.formatClock(secondAlarm)}  (+1 min)"
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        content.addView(actionButton("Programma entrambe le sveglie") {
+            NapReminderTestScheduler.schedulePair(this, simulatedNapEnd, secondAlarm)
+            renderAlarmTest()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
         content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "Test rapido: stesso ricevitore e canale, dopo circa 1 minuto."; setPadding(0, dp(4), 0, dp(3))
+            text = "Test rapido: verifica ricevitore e notifica dopo circa 1 minuto."; setPadding(0, dp(4), 0, dp(3))
         })
         content.addView(actionButton("Avvia test rapido (1 minuto)") { NapReminderTestScheduler.scheduleQuick(this, 1); renderAlarmTest() },
             LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(8) })
@@ -408,15 +406,15 @@ class Main : Activity() {
             content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply { text = line; setPadding(dp(3), dp(2), dp(3), dp(2)) },
                 LinearLayout.LayoutParams(-1, -2))
         }
-        content.addView(actionButton("Annulla / azzera test") { NapReminderTestScheduler.cancel(this); renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8); bottomMargin = dp(5) })
-        root.addView(ScrollView(this).apply { isFillViewport = true; addView(content) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(actionButton("Annulla / azzera test") { NapReminderTestScheduler.cancel(this); renderAlarmTest() },
+            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4); bottomMargin = dp(2) })
         root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
             showingAlarmTest = false; showingAlarmSettings = true; render()
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3) })
         setContentView(root)
     }
-
     private fun renderHistory() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         val state = SleepState.snapshot(this)
