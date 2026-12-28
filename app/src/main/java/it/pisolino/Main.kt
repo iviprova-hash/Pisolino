@@ -341,27 +341,47 @@ class Main : Activity() {
         }
         val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        scrollContent.addView(makeText(11f, if (notificationsGranted) Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)).apply {
-            text = if (notificationsGranted) "✓ Notifiche autorizzate" else "Permesso notifiche necessario"
+        val notificationStatus = NapReminderScheduler.notificationStatus(this)
+        scrollContent.addView(makeText(11f,
+            if (notificationStatus == "Notifiche attive") Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)
+        ).apply {
+            text = if (notificationStatus == "Notifiche attive") "✓ $notificationStatus" else notificationStatus
             setPadding(0, dp(8), 0, dp(5))
         })
         if (!notificationsGranted) {
             scrollContent.addView(actionButton("Abilita notifiche") {
-                if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+        } else if (notificationStatus != "Notifiche attive") {
+            scrollContent.addView(actionButton("Impostazioni notifiche") {
+                val settingsIntent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                runCatching { startActivity(settingsIntent) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
 
         val exactGranted = NapReminderScheduler.canScheduleExact(this)
-        scrollContent.addView(makeText(11f, if (exactGranted) Color.rgb(125, 226, 211) else Color.rgb(255, 190, 120)).apply {
-            text = if (exactGranted) "✓ Sveglie esatte autorizzate" else "Permesso sveglie e promemoria necessario"
+        scrollContent.addView(makeText(11f, Color.rgb(125, 226, 211)).apply {
+            text = if (exactGranted) "✓ Sveglie precise autorizzate"
+                else "Avvisi approssimativi attivi · permesso sveglie precise consigliato"
             setPadding(0, dp(8), 0, dp(5))
         })
         if (!exactGranted) {
-            scrollContent.addView(actionButton("Concedi permesso sveglie") {
+            scrollContent.addView(actionButton("Abilita sveglie precise") {
                 runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent(this@Main)) }
                     .onFailure { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
         }
+        scrollContent.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+            text = NapReminderScheduler.schedulingStatus(this@Main)
+            setPadding(0, dp(5), 0, dp(2))
+        })
+        scrollContent.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+            text = NapReminderScheduler.lastNotificationStatus(this@Main)
+            setPadding(0, dp(2), 0, dp(5))
+        })
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(scrollContent) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(makeRoundButton(
@@ -575,7 +595,7 @@ class Main : Activity() {
         exactPermissionDialogShown = true
         AlertDialog.Builder(this)
             .setTitle("Abilita le sveglie precise")
-            .setMessage("Per ricevere gli avvisi di Pisolino all'orario previsto, autorizza «Sveglie e promemoria» nelle impostazioni.")
+            .setMessage("Gli avvisi restano programmati in modalità approssimativa. Per renderli più puntuali, autorizza «Sveglie e promemoria» nelle impostazioni.")
             .setPositiveButton("Apri impostazioni") { _, _ ->
                 runCatching { startActivity(NapReminderScheduler.exactAlarmSettingsIntent(this@Main)) }
             }
