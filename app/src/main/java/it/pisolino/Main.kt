@@ -627,58 +627,103 @@ class Main : Activity() {
 
     private fun renderAlarmTest() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply { text = "Test sveglia e notifiche" },
-            LinearLayout.LayoutParams(-1, dp(34)))
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Test e debug sveglia"
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+
+        val current = NapReminderScheduler.debugSettings(this)
+        val firstPicker = NumberPicker(this).apply {
+            minValue = 2; maxValue = 240; value = current.firstWindowMinutes
+            wrapSelectorWheel = false
+        }
+        val secondPicker = NumberPicker(this).apply {
+            minValue = maxOf(3, current.firstWindowMinutes + 1); maxValue = 360
+            value = current.secondWindowMinutes.coerceAtLeast(minValue)
+            wrapSelectorWheel = false
+        }
+        val leadPicker = NumberPicker(this).apply {
+            minValue = 0; maxValue = 30; value = current.reminderLeadMinutes
+            wrapSelectorWheel = false
+        }
+        firstPicker.setOnValueChangedListener { _, _, value ->
+            secondPicker.minValue = value + 1
+            if (secondPicker.value <= value) secondPicker.value = value + 1
+            leadPicker.maxValue = (value - 1).coerceAtLeast(0)
+            if (leadPicker.value > leadPicker.maxValue) leadPicker.value = leadPicker.maxValue
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(4), 0, dp(4), 0)
+        }
         content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "Sequenza accelerata: +1 notifica · +2 sveglia · +3 notifica · +4 sveglia"
-            setPadding(0, dp(3), 0, dp(7))
+            text = "Parametri temporanei per i prossimi cicli. Il funzionamento normale resta +90/+120 min e reminder 5 min prima."
+            setPadding(0, dp(3), 0, dp(6))
         })
-        content.addView(actionButton("Test motore audio · 20 secondi") {
-            NapReminderScheduler.testAlarmEngineNow(this)
+        fun pickerRow(label: String, picker: NumberPicker) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(makeText(11f, Color.WHITE).apply {
+                    text = label
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                addView(picker, LinearLayout.LayoutParams(dp(82), dp(48)))
+            }
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(50)))
+        }
+        pickerRow("Prima finestra · minuti", firstPicker)
+        pickerRow("Seconda finestra · minuti", secondPicker)
+        pickerRow("Reminder anticipato · minuti", leadPicker)
+
+        content.addView(actionButton(if (current.enabled) "Debug ATTIVO · salva parametri" else "Attiva debug e salva") {
+            val ok = NapReminderScheduler.saveDebugSettings(
+                this,
+                true,
+                firstPicker.value,
+                secondPicker.value,
+                leadPicker.value
+            )
+            if (!ok) {
+                android.widget.Toast.makeText(this, "Valori non validi: controlla finestre e anticipo", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                android.widget.Toast.makeText(this, "Debug attivo per i prossimi cicli", android.widget.Toast.LENGTH_SHORT).show()
+            }
             renderAlarmTest()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
-        content.addView(actionButton("Test vibrazione · 3 impulsi") {
-            testVibrationNow()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5); bottomMargin = dp(4) })
+
+        content.addView(actionButton("Disattiva debug · ripristina 90/120 e 5 min") {
+            NapReminderScheduler.resetDebugSettings(this)
             renderAlarmTest()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
-        content.addView(actionButton("Test completo · sequenza 4 minuti") {
-            NapReminderScheduler.scheduleTestCycle(this); renderAlarmTest()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
-        content.addView(actionButton("Simula nuovo pisolino · sopprimi eventi restanti") {
-            NapReminderScheduler.simulateTestNapStart(this); renderAlarmTest()
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
-        content.addView(actionButton("Annulla e azzera test") {
-            NapReminderScheduler.clearTest(this); renderAlarmTest()
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(7) })
+
         content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Esito e diagnostica"; setPadding(0, dp(4), 0, dp(3))
+            text = "Diagnostica reale"; setPadding(0, dp(4), 0, dp(3))
         })
-        NapReminderScheduler.testReport(this).forEach { line ->
+        NapReminderScheduler.diagnosticReport(this).forEach { line ->
             content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
-                text = line; gravity = Gravity.START; setPadding(dp(4), dp(3), dp(4), dp(3))
+                text = line
+                gravity = Gravity.START
+                setPadding(dp(4), dp(3), dp(4), dp(3))
             }, LinearLayout.LayoutParams(-1, -2))
         }
+        content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+            text = "Per provare il percorso reale: attiva un nuovo pisolino e poi fermalo. I valori debug si applicheranno a quel ciclo; nessun canale o receiver di test viene usato."
+            gravity = Gravity.START
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+        })
         content.addView(actionButton("Aggiorna diagnostica") { renderAlarmTest() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(7); bottomMargin = dp(5) })
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5); bottomMargin = dp(5) })
+
         root.addView(ScrollView(this).apply { isFillViewport = true; addView(content) },
             LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
-            showingAlarmTest = false; showingAlarmSettings = true; render()
+            showingAlarmTest = false
+            showingAlarmSettings = true
+            render()
         }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
-    }
-
-
-    private fun testVibrationNow() {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else @Suppress("DEPRECATION") getSystemService(VIBRATOR_SERVICE) as? Vibrator
-        if (vibrator?.hasVibrator() == true) {
-            val pattern = longArrayOf(0, 350, 250, 350, 250, 350)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-            else @Suppress("DEPRECATION") vibrator.vibrate(pattern, -1)
-        }
     }
 
     private fun renderHistory() {
