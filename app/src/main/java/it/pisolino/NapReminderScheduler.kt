@@ -252,6 +252,7 @@ object NapReminderScheduler {
 
         // Remove obsolete alarm-notification channels: alarms are now full-screen activities.
         listOf(
+            "pisolino_alarm_engine_v1",
             "nap_alarm_sound_and_vibrate",
             "nap_alarm_sound_only",
             "nap_alarm_vibrate_only",
@@ -602,9 +603,9 @@ object NapReminderScheduler {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private const val EXTRA_NAP_END = "extra_nap_end"
-    private const val EXTRA_OFFSET_MINUTES = "extra_offset_minutes"
-    private const val EXTRA_SLOT_INDEX = "extra_slot_index"
+    const val EXTRA_NAP_END = "extra_nap_end"
+    const val EXTRA_OFFSET_MINUTES = "extra_offset_minutes"
+    const val EXTRA_SLOT_INDEX = "extra_slot_index"
 }
 
 class NapReminderReceiver : BroadcastReceiver() {
