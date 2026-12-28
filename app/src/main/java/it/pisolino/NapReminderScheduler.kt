@@ -1,6 +1,7 @@
 package it.pisolino
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,47 +11,108 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.os.Build
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Schedules two independent events for each nap window:
- * 1) a standard Wear OS notification five minutes before the window;
- * 2) the Pisolino alarm event at the actual window time.
- *
- * The notification master switch controls only event 1. Alarm mode controls
- * only the sound/vibration channel used by event 2.
+ * Production scheduler. Reminder notifications and full-screen alarm activities
+ * share the same configured nap windows; there is no parallel test scheduler.
  */
 object NapReminderScheduler {
     private const val PREFS = "nap_reminders"
+    private const val DEBUG_PREFS = "nap_reminder_debug"
     private const val KEY_NAP_END = "nap_end"
 
-    private const val KEY_REMINDER_90_DONE = "reminder_90_done"
-    private const val KEY_REMINDER_120_DONE = "reminder_120_done"
-    private const val KEY_ALARM_90_DONE = "alarm_90_done"
-    private const val KEY_ALARM_120_DONE = "alarm_120_done"
+    private const val KEY_REMINDER_FIRST_DONE = "reminder_90_done"
+    private const val KEY_REMINDER_SECOND_DONE = "reminder_120_done"
+    private const val KEY_ALARM_FIRST_DONE = "alarm_90_done"
+    private const val KEY_ALARM_SECOND_DONE = "alarm_120_done"
 
     private const val KEY_SCHEDULING_STATUS = "scheduling_status"
     private const val KEY_NOTIFICATION_STATUS = "notification_status"
-    private const val KEY_REMINDER_90_SCHEDULE = "reminder_90_schedule"
-    private const val KEY_REMINDER_120_SCHEDULE = "reminder_120_schedule"
-    private const val KEY_ALARM_90_SCHEDULE = "alarm_90_schedule"
-    private const val KEY_ALARM_120_SCHEDULE = "alarm_120_schedule"
-    private const val KEY_REMINDER_90_DELIVERY = "reminder_90_delivery"
-    private const val KEY_REMINDER_120_DELIVERY = "reminder_120_delivery"
-    private const val KEY_ALARM_90_DELIVERY = "alarm_90_delivery"
-    private const val KEY_ALARM_120_DELIVERY = "alarm_120_delivery"
+    private const val KEY_REMINDER_FIRST_SCHEDULE = "reminder_90_schedule"
+    private const val KEY_REMINDER_SECOND_SCHEDULE = "reminder_120_schedule"
+    private const val KEY_ALARM_FIRST_SCHEDULE = "alarm_90_schedule"
+    private const val KEY_ALARM_SECOND_SCHEDULE = "alarm_120_schedule"
+    private const val KEY_REMINDER_FIRST_DELIVERY = "reminder_90_delivery"
+    private const val KEY_REMINDER_SECOND_DELIVERY = "reminder_120_delivery"
+    private const val KEY_ALARM_FIRST_DELIVERY = "alarm_90_delivery"
+    private const val KEY_ALARM_SECOND_DELIVERY = "alarm_120_delivery"
 
-    private const val REMINDER_90 = 901
-    private const val REMINDER_120 = 902
-    private const val ALARM_90 = 911
-    private const val ALARM_120 = 912
-    private const val MINUTES_90 = 90
-    private const val MINUTES_120 = 120
-    private const val REMINDER_LEAD_MINUTES = 5
-    private const val RECENT_DELIVERY_WINDOW_MS = 30L * 60L * 1000L
+    private const val REMINDER_FIRST_ID = 901
+    private const val REMINDER_SECOND_ID = 902
+    private const val ALARM_FIRST_REQUEST = 911
+    private const val ALARM_SECOND_REQUEST = 912
     private const val STANDARD_NOTIFICATION_CHANNEL = "nap_standard_notification_v1"
+    private const val RECENT_DELIVERY_WINDOW_MS = 30L * 60L * 1000L
+
+    private const val DEFAULT_FIRST_MINUTES = 90
+    private const val DEFAULT_SECOND_MINUTES = 120
+    private const val DEFAULT_REMINDER_LEAD_MINUTES = 5
+
+    data class DebugSettings(
+        val enabled: Boolean,
+        val firstWindowMinutes: Int,
+        val secondWindowMinutes: Int,
+        val reminderLeadMinutes: Int
+    )
+
+    private data class EffectiveSettings(
+        val firstWindowMinutes: Int,
+        val secondWindowMinutes: Int,
+        val reminderLeadMinutes: Int,
+        val debugEnabled: Boolean
+    )
+
+    fun debugSettings(context: Context): DebugSettings {
+        val p = context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE)
+        val first = p.getInt("first_window", DEFAULT_FIRST_MINUTES).coerceIn(2, 240)
+        val second = p.getInt("second_window", DEFAULT_SECOND_MINUTES).coerceIn(first + 1, 360)
+        val lead = p.getInt("reminder_lead", DEFAULT_REMINDER_LEAD_MINUTES).coerceIn(0, 30)
+        return DebugSettings(p.getBoolean("enabled", false), first, second, lead)
+    }
+
+    fun saveDebugSettings(
+        context: Context,
+        enabled: Boolean,
+        firstWindowMinutes: Int,
+        secondWindowMinutes: Int,
+        reminderLeadMinutes: Int
+    ): Boolean {
+        if (firstWindowMinutes !in 2..240) return false
+        if (secondWindowMinutes !in (firstWindowMinutes + 1)..360) return false
+        if (reminderLeadMinutes !in 0..30 || reminderLeadMinutes >= firstWindowMinutes) return false
+        context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", enabled)
+            .putInt("first_window", firstWindowMinutes)
+            .putInt("second_window", secondWindowMinutes)
+            .putInt("reminder_lead", reminderLeadMinutes)
+            .commit()
+        return true
+    }
+
+    fun resetDebugSettings(context: Context) {
+        context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", false)
+            .putInt("first_window", DEFAULT_FIRST_MINUTES)
+            .putInt("second_window", DEFAULT_SECOND_MINUTES)
+            .putInt("reminder_lead", DEFAULT_REMINDER_LEAD_MINUTES)
+            .commit()
+    }
+
+    private fun effectiveSettings(context: Context): EffectiveSettings {
+        val debug = debugSettings(context)
+        return if (debug.enabled) {
+            EffectiveSettings(debug.firstWindowMinutes, debug.secondWindowMinutes,
+                debug.reminderLeadMinutes, true)
+        } else {
+            EffectiveSettings(DEFAULT_FIRST_MINUTES, DEFAULT_SECOND_MINUTES,
+                DEFAULT_REMINDER_LEAD_MINUTES, false)
+        }
+    }
 
     fun canScheduleExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < 31 ||
@@ -61,25 +123,27 @@ object NapReminderScheduler {
             data = android.net.Uri.parse("package:" + context.packageName)
         }
 
+    @Synchronized
     fun schedule(context: Context, napEnd: Long) {
+        refreshChannel(context)
         cancelAllEvents(context)
         cancelAllNotifications(context)
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit()
             .putLong(KEY_NAP_END, napEnd)
-            .putBoolean(KEY_REMINDER_90_DONE, false)
-            .putBoolean(KEY_REMINDER_120_DONE, false)
-            .putBoolean(KEY_ALARM_90_DONE, false)
-            .putBoolean(KEY_ALARM_120_DONE, false)
-            .putString(KEY_REMINDER_90_SCHEDULE, "In programmazione")
-            .putString(KEY_REMINDER_120_SCHEDULE, "In programmazione")
-            .putString(KEY_ALARM_90_SCHEDULE, "In programmazione")
-            .putString(KEY_ALARM_120_SCHEDULE, "In programmazione")
-            .putString(KEY_REMINDER_90_DELIVERY, "In attesa")
-            .putString(KEY_REMINDER_120_DELIVERY, "In attesa")
-            .putString(KEY_ALARM_90_DELIVERY, "In attesa")
-            .putString(KEY_ALARM_120_DELIVERY, "In attesa")
+            .putBoolean(KEY_REMINDER_FIRST_DONE, false)
+            .putBoolean(KEY_REMINDER_SECOND_DONE, false)
+            .putBoolean(KEY_ALARM_FIRST_DONE, false)
+            .putBoolean(KEY_ALARM_SECOND_DONE, false)
+            .putString(KEY_REMINDER_FIRST_SCHEDULE, "In programmazione")
+            .putString(KEY_REMINDER_SECOND_SCHEDULE, "In programmazione")
+            .putString(KEY_ALARM_FIRST_SCHEDULE, "In programmazione")
+            .putString(KEY_ALARM_SECOND_SCHEDULE, "In programmazione")
+            .putString(KEY_REMINDER_FIRST_DELIVERY, "In attesa")
+            .putString(KEY_REMINDER_SECOND_DELIVERY, "In attesa")
+            .putString(KEY_ALARM_FIRST_DELIVERY, "In attesa")
+            .putString(KEY_ALARM_SECOND_DELIVERY, "In attesa")
             .commit()
 
         val manager = context.getSystemService(AlarmManager::class.java)
@@ -88,18 +152,18 @@ object NapReminderScheduler {
             return
         }
 
-        // Alarm events are always scheduled, independently from the notification switch.
-        scheduleAlarmEvent(context, manager, napEnd, MINUTES_90)
-        scheduleAlarmEvent(context, manager, napEnd, MINUTES_120)
+        val config = effectiveSettings(context)
+        scheduleAlarmEvent(context, manager, napEnd, config.firstWindowMinutes, 0)
+        scheduleAlarmEvent(context, manager, napEnd, config.secondWindowMinutes, 1)
 
-        // The standard notification is a separate event, exactly five minutes earlier.
         if (AlarmPreferences.notificationsEnabled(context)) {
-            scheduleReminderEvent(context, manager, napEnd, MINUTES_90)
-            scheduleReminderEvent(context, manager, napEnd, MINUTES_120)
+            scheduleReminderEvent(context, manager, napEnd, config.firstWindowMinutes, 0, config.reminderLeadMinutes)
+            scheduleReminderEvent(context, manager, napEnd, config.secondWindowMinutes, 1, config.reminderLeadMinutes)
         } else {
-            setOneReminderScheduleStatus(context, MINUTES_90, "Non programmata · notifiche OFF")
-            setOneReminderScheduleStatus(context, MINUTES_120, "Non programmata · notifiche OFF")
+            setReminderScheduleStatus(context, 0, "Non programmata · notifiche OFF")
+            setReminderScheduleStatus(context, 1, "Non programmata · notifiche OFF")
         }
+        updateSchedulingSummary(context)
     }
 
     @Synchronized
@@ -109,51 +173,49 @@ object NapReminderScheduler {
         PisolinoAlarmEngine.stop(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_NAP_END)
-            .remove(KEY_REMINDER_90_DONE)
-            .remove(KEY_REMINDER_120_DONE)
-            .remove(KEY_ALARM_90_DONE)
-            .remove(KEY_ALARM_120_DONE)
-            .remove(KEY_SCHEDULING_STATUS)
-            .remove(KEY_NOTIFICATION_STATUS)
-            .remove(KEY_REMINDER_90_SCHEDULE)
-            .remove(KEY_REMINDER_120_SCHEDULE)
-            .remove(KEY_ALARM_90_SCHEDULE)
-            .remove(KEY_ALARM_120_SCHEDULE)
-            .remove(KEY_REMINDER_90_DELIVERY)
-            .remove(KEY_REMINDER_120_DELIVERY)
-            .remove(KEY_ALARM_90_DELIVERY)
-            .remove(KEY_ALARM_120_DELIVERY)
+            .remove(KEY_REMINDER_FIRST_DONE).remove(KEY_REMINDER_SECOND_DONE)
+            .remove(KEY_ALARM_FIRST_DONE).remove(KEY_ALARM_SECOND_DONE)
+            .remove(KEY_SCHEDULING_STATUS).remove(KEY_NOTIFICATION_STATUS)
+            .remove(KEY_REMINDER_FIRST_SCHEDULE).remove(KEY_REMINDER_SECOND_SCHEDULE)
+            .remove(KEY_ALARM_FIRST_SCHEDULE).remove(KEY_ALARM_SECOND_SCHEDULE)
+            .remove(KEY_REMINDER_FIRST_DELIVERY).remove(KEY_REMINDER_SECOND_DELIVERY)
+            .remove(KEY_ALARM_FIRST_DELIVERY).remove(KEY_ALARM_SECOND_DELIVERY)
             .commit()
     }
 
-    /** Changes only the early-notification events; alarm events are untouched. */
     fun onNotificationPreferenceChanged(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
+        val config = effectiveSettings(context)
         if (!enabled) {
             cancelReminderEvents(context)
             context.getSystemService(NotificationManager::class.java)?.apply {
-                cancel(REMINDER_90)
-                cancel(REMINDER_120)
+                cancel(REMINDER_FIRST_ID)
+                cancel(REMINDER_SECOND_ID)
             }
-            setOneReminderScheduleStatus(context, MINUTES_90, "Non programmata · notifiche OFF")
-            setOneReminderScheduleStatus(context, MINUTES_120, "Non programmata · notifiche OFF")
+            setReminderScheduleStatus(context, 0, "Non programmata · notifiche OFF")
+            setReminderScheduleStatus(context, 1, "Non programmata · notifiche OFF")
             setNotificationStatus(context, "Notifiche Pisolino disattivate")
         } else if (napEnd > 0L) {
             val state = SleepState.snapshot(context)
             if (!state.isRunning && state.end == napEnd) {
                 val manager = context.getSystemService(AlarmManager::class.java)
                 if (manager != null) {
-                    restoreReminderEvent(context, manager, napEnd, MINUTES_90)
-                    restoreReminderEvent(context, manager, napEnd, MINUTES_120)
+                    restoreReminderEvent(context, manager, napEnd, config.firstWindowMinutes, 0, config.reminderLeadMinutes)
+                    restoreReminderEvent(context, manager, napEnd, config.secondWindowMinutes, 1, config.reminderLeadMinutes)
                 }
             }
         }
-        androidx.wear.tiles.TileService.getUpdater(context)
-            .requestUpdate(PisolinoTileService::class.java)
+        runCatching {
+            androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+        }
     }
 
+    @Synchronized
     fun restore(context: Context) {
+        refreshChannel(context)
+        cancelLegacyTestEvents(context)
+        cancelLegacyAlarmBroadcasts(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         if (napEnd <= 0L) return
@@ -163,551 +225,308 @@ object NapReminderScheduler {
             return
         }
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val config = effectiveSettings(context)
 
-        // Restore the two event streams independently.
-        restoreAlarmEvent(context, manager, napEnd, MINUTES_90)
-        restoreAlarmEvent(context, manager, napEnd, MINUTES_120)
+        restoreAlarmEvent(context, manager, napEnd, config.firstWindowMinutes, 0)
+        restoreAlarmEvent(context, manager, napEnd, config.secondWindowMinutes, 1)
         if (AlarmPreferences.notificationsEnabled(context)) {
-            restoreReminderEvent(context, manager, napEnd, MINUTES_90)
-            restoreReminderEvent(context, manager, napEnd, MINUTES_120)
+            restoreReminderEvent(context, manager, napEnd, config.firstWindowMinutes, 0, config.reminderLeadMinutes)
+            restoreReminderEvent(context, manager, napEnd, config.secondWindowMinutes, 1, config.reminderLeadMinutes)
         } else {
             cancelReminderEvents(context)
         }
     }
 
-    /** Creates/refreshes only the alarm channel. The early notification uses a separate standard channel. */
+    /** Only the early reminders have a notification channel. Alarm playback uses MediaPlayer/Vibrator. */
     fun refreshChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val mode = AlarmPreferences.mode(context)
-        val soundEnabled = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE ||
-            mode == AlarmPreferences.Mode.SOUND_ONLY
-        val vibrationEnabled = mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE ||
-            mode == AlarmPreferences.Mode.VIBRATE_ONLY
-
-        val alarmChannel = NotificationChannel(
-            AlarmPreferences.channelId(context),
-            "Sveglia Pisolino · ${mode.label}",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Avviso all'orario previsto del pisolino"
-            setSound(
-                if (soundEnabled) AlarmPreferences.defaultAlarmUri() else null,
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            enableVibration(vibrationEnabled)
-            vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
-        }
-        manager.createNotificationChannel(alarmChannel)
-
         val standardChannel = NotificationChannel(
             STANDARD_NOTIFICATION_CHANNEL,
             "Promemoria Pisolino",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Notifica inviata cinque minuti prima della sveglia"
-            // Deliberately leave sound and vibration at normal Wear OS notification defaults.
+            description = "Promemoria inviato prima della finestra prevista del pisolino"
         }
         manager.createNotificationChannel(standardChannel)
+
+        // Remove obsolete alarm-notification channels: alarms are now full-screen activities.
+        listOf(
+            "nap_alarm_sound_and_vibrate",
+            "nap_alarm_sound_only",
+            "nap_alarm_vibrate_only",
+            "nap_alarm_silent"
+        ).forEach { manager.deleteNotificationChannel(it) }
     }
 
-    private fun scheduleReminderEvent(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
-        val triggerAt = napEnd + (minutes - REMINDER_LEAD_MINUTES) * 60_000L
-        schedulePendingEvent(context, manager, triggerAt, minutes, isAlarm = false)
-    }
-
-    private fun scheduleAlarmEvent(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
-        val triggerAt = napEnd + minutes * 60_000L
-        schedulePendingEvent(context, manager, triggerAt, minutes, isAlarm = true)
-    }
-
-    private fun schedulePendingEvent(
-        context: Context,
-        manager: AlarmManager,
-        triggerAt: Long,
-        minutes: Int,
-        isAlarm: Boolean
+    private fun scheduleReminderEvent(
+        context: Context, manager: AlarmManager, napEnd: Long,
+        offsetMinutes: Int, slot: Int, leadMinutes: Int
     ) {
-        val receiver = if (isAlarm) NapAlarmReceiver::class.java else NapReminderReceiver::class.java
-        val requestCode = eventRequestCode(minutes, isAlarm)
-        val intent = Intent(context, receiver)
-            .putExtra("extra_nap_end", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_NAP_END, 0L))
-            .putExtra("extra_offset_minutes", minutes)
+        val triggerAt = napEnd + (offsetMinutes - leadMinutes) * 60_000L
+        val requestCode = reminderRequestCode(slot)
         val operation = PendingIntent.getBroadcast(
-            context, requestCode, intent,
+            context, requestCode,
+            Intent(context, NapReminderReceiver::class.java)
+                .putExtra(EXTRA_NAP_END, napEnd)
+                .putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
+                .putExtra(EXTRA_SLOT_INDEX, slot),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleReminderPending(context, manager, triggerAt, operation, slot)
+    }
+
+    private fun scheduleReminderPending(
+        context: Context, manager: AlarmManager, triggerAt: Long,
+        operation: PendingIntent, slot: Int
+    ) {
+        try {
+            if (canScheduleExact(context)) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setReminderScheduleStatus(context, slot, "Reminder programmato con anticipo configurato")
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setReminderScheduleStatus(context, slot, "Reminder programmato · precisione approssimativa")
+            }
+        } catch (error: RuntimeException) {
+            setReminderScheduleStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun scheduleAlarmEvent(
+        context: Context, manager: AlarmManager, napEnd: Long,
+        offsetMinutes: Int, slot: Int, triggerOverride: Long? = null
+    ) {
+        val triggerAt = maxOf(triggerOverride ?: (napEnd + offsetMinutes * 60_000L),
+            System.currentTimeMillis() + 1_000L)
+        val operationIntent = Intent(context, PisolinoAlarmActivity::class.java)
+            .putExtra(EXTRA_NAP_END, napEnd)
+            .putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
+            .putExtra(EXTRA_SLOT_INDEX, slot)
+        val operation = alarmActivityPendingIntent(context, alarmRequestCode(slot), operationIntent)
+        val show = PendingIntent.getActivity(
+            context, 930 + slot, Intent(context, Main::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         try {
-            if (isAlarm && canScheduleExact(context)) {
-                val show = PendingIntent.getActivity(
-                    context, 930 + minutes,
-                    Intent(context, Main::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+            if (canScheduleExact(context)) {
                 manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
-                setOneScheduleStatus(context, minutes, "Sveglia programmata all'orario previsto")
-            } else if (!isAlarm && canScheduleExact(context)) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                setOneReminderScheduleStatus(context, minutes, "Notifica programmata 5 min prima")
+                setAlarmScheduleStatus(context, slot, "Sveglia a schermo intero programmata")
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                if (isAlarm) setOneScheduleStatus(context, minutes, "Sveglia programmata · precisione approssimativa")
-                else setOneReminderScheduleStatus(context, minutes, "Notifica programmata · precisione approssimativa")
-            }
-        } catch (_: SecurityException) {
-            try {
-                manager.set(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                if (isAlarm) setOneScheduleStatus(context, minutes, "Sveglia programmata · precisione ridotta")
-                else setOneReminderScheduleStatus(context, minutes, "Notifica programmata · precisione ridotta")
-            } catch (error: RuntimeException) {
-                val message = "Errore: ${error.javaClass.simpleName}"
-                if (isAlarm) setOneScheduleStatus(context, minutes, message)
-                else setOneReminderScheduleStatus(context, minutes, message)
+                setAlarmScheduleStatus(context, slot, "Sveglia programmata · precisione approssimativa")
             }
         } catch (error: RuntimeException) {
-            val message = "Errore: ${error.javaClass.simpleName}"
-            if (isAlarm) setOneScheduleStatus(context, minutes, message)
-            else setOneReminderScheduleStatus(context, minutes, message)
+            setAlarmScheduleStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
         }
-        updateSchedulingSummary(context)
     }
 
-    private fun restoreReminderEvent(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
-        val key = reminderDoneKey(minutes)
-        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) return
-        val trigger = napEnd + (minutes - REMINDER_LEAD_MINUTES) * 60_000L
-        if (trigger > System.currentTimeMillis()) {
-            scheduleReminderEvent(context, manager, napEnd, minutes)
-        } else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) {
-            deliver(context, napEnd, minutes)
+    private fun alarmActivityPendingIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= 35) {
+            val options = ActivityOptions.makeBasic().apply {
+                pendingIntentCreatorBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            }
+            PendingIntent.getActivity(context, requestCode, intent, flags, options.toBundle())
         } else {
-            markEventDone(context, key)
-            setOneReminderDeliveryStatus(context, minutes, "Scaduta · non inviata")
+            PendingIntent.getActivity(context, requestCode, intent, flags)
         }
     }
 
-    private fun restoreAlarmEvent(context: Context, manager: AlarmManager, napEnd: Long, minutes: Int) {
-        val key = alarmDoneKey(minutes)
-        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) return
-        val trigger = napEnd + minutes * 60_000L
+    private fun restoreReminderEvent(
+        context: Context, manager: AlarmManager, napEnd: Long,
+        offsetMinutes: Int, slot: Int, leadMinutes: Int
+    ) {
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(reminderDoneKey(slot), false)) return
+        val trigger = napEnd + (offsetMinutes - leadMinutes) * 60_000L
         if (trigger > System.currentTimeMillis()) {
-            scheduleAlarmEvent(context, manager, napEnd, minutes)
+            scheduleReminderEvent(context, manager, napEnd, offsetMinutes, slot, leadMinutes)
         } else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) {
-            deliverAlarm(context, napEnd, minutes)
+            deliver(context, napEnd, offsetMinutes, slot)
         } else {
-            markEventDone(context, key)
-            setOneAlarmDeliveryStatus(context, minutes, "Scaduta · non inviata")
+            markEventDone(context, reminderDoneKey(slot))
+            setReminderDeliveryStatus(context, slot, "Scaduta · non inviata")
         }
     }
 
-    private fun eventRequestCode(minutes: Int, isAlarm: Boolean): Int =
-        if (isAlarm) alarmRequestCode(minutes) else reminderRequestCode(minutes)
+    private fun restoreAlarmEvent(
+        context: Context, manager: AlarmManager, napEnd: Long, offsetMinutes: Int, slot: Int
+    ) {
+        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
+        val trigger = napEnd + offsetMinutes * 60_000L
+        if (trigger > System.currentTimeMillis()) {
+            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
+        } else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) {
+            // Let AlarmManager/system launch the Activity; do not start an Activity from this receiver.
+            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, System.currentTimeMillis() + 1_500L)
+        } else {
+            markEventDone(context, alarmDoneKey(slot))
+            setAlarmDeliveryStatus(context, slot, "Scaduta · non avviata")
+        }
+    }
 
-    private fun reminderRequestCode(minutes: Int): Int = if (minutes == MINUTES_90) REMINDER_90 else REMINDER_120
-    private fun alarmRequestCode(minutes: Int): Int = if (minutes == MINUTES_90) ALARM_90 else ALARM_120
+    private fun reminderRequestCode(slot: Int) = if (slot == 0) REMINDER_FIRST_ID else REMINDER_SECOND_ID
+    private fun alarmRequestCode(slot: Int) = if (slot == 0) ALARM_FIRST_REQUEST else ALARM_SECOND_REQUEST
+    private fun reminderDoneKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_DONE else KEY_REMINDER_SECOND_DONE
+    private fun alarmDoneKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_DONE else KEY_ALARM_SECOND_DONE
 
-    private fun reminderDoneKey(minutes: Int): String =
-        if (minutes == MINUTES_90) KEY_REMINDER_90_DONE else KEY_REMINDER_120_DONE
-
-    private fun alarmDoneKey(minutes: Int): String =
-        if (minutes == MINUTES_90) KEY_ALARM_90_DONE else KEY_ALARM_120_DONE
-
-    private fun reminderIntent(context: Context, napEnd: Long, minutes: Int): PendingIntent =
-        makeEventIntent(context, NapReminderReceiver::class.java, reminderRequestCode(minutes), napEnd, minutes)
-
-    private fun alarmIntent(context: Context, napEnd: Long, minutes: Int): PendingIntent =
-        makeEventIntent(context, NapAlarmReceiver::class.java, alarmRequestCode(minutes), napEnd, minutes)
-
-    private fun makeEventIntent(
-        context: Context, receiver: Class<out BroadcastReceiver>, code: Int, napEnd: Long, minutes: Int
-    ): PendingIntent = PendingIntent.getBroadcast(
-        context, code,
-        Intent(context, receiver)
-            .putExtra("extra_nap_end", napEnd)
-            .putExtra("extra_offset_minutes", minutes),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
+    private fun reminderScheduleKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_SCHEDULE else KEY_REMINDER_SECOND_SCHEDULE
+    private fun alarmScheduleKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_SCHEDULE else KEY_ALARM_SECOND_SCHEDULE
+    private fun reminderDeliveryKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_DELIVERY else KEY_REMINDER_SECOND_DELIVERY
+    private fun alarmDeliveryKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_DELIVERY else KEY_ALARM_SECOND_DELIVERY
 
     private fun cancelAllEvents(context: Context) {
         cancelReminderEvents(context)
         cancelAlarmEvents(context)
+        cancelLegacyAlarmBroadcasts(context)
+        cancelLegacyTestEvents(context)
     }
 
     private fun cancelReminderEvents(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        listOf(MINUTES_90, MINUTES_120).forEach { minutes ->
-            val pending = reminderIntentIfExists(context, minutes)
-            if (pending != null) {
-                manager.cancel(pending)
-                pending.cancel()
-            }
+        for (slot in 0..1) {
+            val pi = PendingIntent.getBroadcast(
+                context, reminderRequestCode(slot), Intent(context, NapReminderReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) { manager.cancel(pi); pi.cancel() }
         }
     }
 
     private fun cancelAlarmEvents(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        listOf(MINUTES_90, MINUTES_120).forEach { minutes ->
-            val pending = alarmIntentIfExists(context, minutes)
-            if (pending != null) {
-                manager.cancel(pending)
-                pending.cancel()
-            }
+        for (slot in 0..1) {
+            val pi = PendingIntent.getActivity(
+                context, alarmRequestCode(slot), Intent(context, PisolinoAlarmActivity::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) { manager.cancel(pi); pi.cancel() }
         }
     }
 
-    private fun reminderIntentIfExists(context: Context, minutes: Int): PendingIntent? =
-        PendingIntent.getBroadcast(
-            context, reminderRequestCode(minutes), Intent(context, NapReminderReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
+    private fun cancelLegacyAlarmBroadcasts(context: Context) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        for (requestCode in listOf(ALARM_FIRST_REQUEST, ALARM_SECOND_REQUEST)) {
+            val pi = PendingIntent.getBroadcast(
+                context, requestCode, Intent(context, NapAlarmReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) { manager.cancel(pi); pi.cancel() }
+        }
+    }
 
-    private fun alarmIntentIfExists(context: Context, minutes: Int): PendingIntent? =
-        PendingIntent.getBroadcast(
-            context, alarmRequestCode(minutes), Intent(context, NapAlarmReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    private fun cancelLegacyTestEvents(context: Context) {
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val targets = listOf(
+            981 to NapReminderReceiver::class.java,
+            982 to NapAlarmReceiver::class.java,
+            983 to NapReminderReceiver::class.java,
+            984 to NapAlarmReceiver::class.java
         )
+        targets.forEach { (requestCode, receiver) ->
+            val pi = PendingIntent.getBroadcast(
+                context, requestCode, Intent(context, receiver),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) { manager?.cancel(pi); pi.cancel() }
+        }
+    }
 
     private fun cancelAllNotifications(context: Context) {
         context.getSystemService(NotificationManager::class.java)?.apply {
-            cancel(REMINDER_90)
-            cancel(REMINDER_120)
-            cancel(ALARM_90)
-            cancel(ALARM_120)
+            listOf(REMINDER_FIRST_ID, REMINDER_SECOND_ID, ALARM_FIRST_REQUEST, ALARM_SECOND_REQUEST,
+                981, 982, 983, 984).forEach { cancel(it) }
         }
     }
 
     @Synchronized
-    internal fun deliver(context: Context, napEnd: Long, minutes: Int) {
-        if (!AlarmPreferences.notificationsEnabled(context)) return
-        deliverNotification(
-            context, napEnd, minutes, isAlarm = false,
-            notificationId = reminderRequestCode(minutes)
-        )
-    }
-
-    @Synchronized
-    internal fun deliverAlarm(context: Context, napEnd: Long, minutes: Int) {
-        if (minutes != MINUTES_90 && minutes != MINUTES_120) return
+    internal fun deliver(context: Context, napEnd: Long, offsetMinutes: Int, slot: Int) {
+        if (slot !in 0..1 || !AlarmPreferences.notificationsEnabled(context)) return
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) return
-        val doneKey = alarmDoneKey(minutes)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val doneKey = reminderDoneKey(slot)
         if (prefs.getBoolean(doneKey, false)) return
-        if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
-            markEventDone(context, doneKey)
-            setOneAlarmDeliveryStatus(context, minutes, "Evento raggiunto · modalità silenziosa")
-            return
-        }
-        try {
-            PisolinoAlarmEngine.start(context, minutes, test = false)
-            markEventDone(context, doneKey)
-            setOneAlarmDeliveryStatus(context, minutes, "Motore audio/vibrazione avviato · verifica nel report motore")
-        } catch (error: Exception) {
-            setOneAlarmDeliveryStatus(context, minutes, "ERRORE avvio motore: ${error.javaClass.simpleName}")
-        }
-    }
-
-    private fun deliverNotification(
-        context: Context,
-        napEnd: Long,
-        minutes: Int,
-        isAlarm: Boolean,
-        notificationId: Int,
-        isTest: Boolean = false
-    ) {
-        if (minutes != MINUTES_90 && minutes != MINUTES_120) return
-        if (!isTest) {
-            val state = SleepState.snapshot(context)
-            if (state.isRunning || state.end != napEnd) return
-        }
-
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val doneKey = if (isAlarm) alarmDoneKey(minutes) else reminderDoneKey(minutes)
-        if (!isTest && prefs.getBoolean(doneKey, false)) return
 
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager == null) {
-            if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "BLOCCATO · servizio notifiche")
-            else setEventDeliveryStatus(context, minutes, isAlarm, "Errore: servizio notifiche non disponibile")
+            setReminderDeliveryStatus(context, slot, "Errore: servizio notifiche non disponibile")
             return
         }
         if (!hasNotificationPermission(context)) {
-            if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "BLOCCATO · permesso notifiche")
-            else setEventDeliveryStatus(context, minutes, isAlarm, "Bloccata: permesso notifiche non concesso")
+            setReminderDeliveryStatus(context, slot, "Bloccata: permesso notifiche non concesso")
             return
         }
         if (!manager.areNotificationsEnabled()) {
-            if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "BLOCCATO · notifiche app disattivate")
-            else setEventDeliveryStatus(context, minutes, isAlarm, "Bloccata: notifiche app disattivate")
+            setReminderDeliveryStatus(context, slot, "Bloccata: notifiche app disattivate")
             return
         }
 
         refreshChannel(context)
-        val channelId = if (isAlarm) AlarmPreferences.channelId(context) else STANDARD_NOTIFICATION_CHANNEL
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = manager.getNotificationChannel(channelId)
+            val channel = manager.getNotificationChannel(STANDARD_NOTIFICATION_CHANNEL)
             if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) {
-                if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "BLOCCATO · canale disattivato")
-                else setEventDeliveryStatus(context, minutes, isAlarm, "Bloccata: canale notifiche disattivato")
+                setReminderDeliveryStatus(context, slot, "Bloccata: canale Promemoria disattivato")
                 return
             }
         }
 
         val open = PendingIntent.getActivity(
-            context, (if (isAlarm) 940 else 910) + minutes + if (isTest) 100 else 0,
-            Intent(context, Main::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            context, 910 + slot,
+            Intent(context, Main::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val body = if (minutes == MINUTES_90) "È tempo del pisolino"
+        val body = if (slot == 0) "È tempo del pisolino"
             else "La finestra di tempo per iniziare il pisolino sta per scadere"
-        val builder = Notification.Builder(context, channelId)
+        val notification = Notification.Builder(context, STANDARD_NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle((if (isTest) "TEST · " else "") + if (isAlarm) "Sveglia Pisolino" else "Pisolino")
+            .setContentTitle("Pisolino")
             .setContentText(body)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-
-        if (isAlarm) builder.setCategory(Notification.CATEGORY_ALARM)
-        else builder.setCategory(Notification.CATEGORY_REMINDER)
+            .build()
 
         try {
-            manager.notify(notificationId, builder.build())
-            val isActive = manager.activeNotifications.any { it.id == notificationId }
-            if (isActive) {
-                if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "PUBBLICATO · attivo in Android")
-                else {
-                    markEventDone(context, doneKey)
-                    setEventDeliveryStatus(
-                        context, minutes, isAlarm,
-                        if (isAlarm) "Sveglia attivata · notifica all'orario previsto"
-                        else "Notifica anticipata inviata"
-                    )
-                    if (!isAlarm) setNotificationStatus(context, "Notifica anticipata pubblicata")
-                }
-            } else if (isTest) {
-                setTestDeliveryStatus(context, minutes, isAlarm, "INVIO richiesto · non rilevato attivo")
+            manager.notify(reminderRequestCode(slot), notification)
+            if (manager.activeNotifications.any { it.id == reminderRequestCode(slot) }) {
+                markEventDone(context, doneKey)
+                setReminderDeliveryStatus(context, slot, "Notifica anticipata pubblicata")
+                setNotificationStatus(context, "Reminder +$offsetMinutes min pubblicato")
             } else {
-                setEventDeliveryStatus(context, minutes, isAlarm, "Non verificata: non rilevata tra le notifiche attive")
+                setReminderDeliveryStatus(context, slot, "Invio richiesto · non rilevato attivo")
             }
         } catch (_: SecurityException) {
-            if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "ERRORE · Android ha negato l'invio")
-            else setEventDeliveryStatus(context, minutes, isAlarm, "Errore: Android ha negato l'invio")
+            setReminderDeliveryStatus(context, slot, "Errore: Android ha negato l'invio")
         } catch (error: RuntimeException) {
-            if (isTest) setTestDeliveryStatus(context, minutes, isAlarm, "ERRORE · ${error.javaClass.simpleName}")
-            else setEventDeliveryStatus(context, minutes, isAlarm, "Errore: ${error.javaClass.simpleName}")
+            setReminderDeliveryStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
         }
     }
 
-
-    // Accelerated test events share the production receiver and Android channels.
-    private const val TEST_PREFS = "nap_reminder_test"
-    private const val TEST_ACTIVE = "active"
-    private const val TEST_NAP_STARTED = "new_nap_started"
-    private const val TEST_REMINDER_90 = 981
-    private const val TEST_ALARM_90 = 982
-    private const val TEST_REMINDER_120 = 983
-    private const val TEST_ALARM_120 = 984
-    private const val EXTRA_IS_TEST = "extra_is_test"
-    private const val EXTRA_TEST_SLOT = "extra_test_slot"
-
+    /** Called only by the alarm Activity after AlarmManager has launched it. */
     @Synchronized
-    fun scheduleTestCycle(context: Context) {
-        clearTest(context)
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        p.edit().putBoolean(TEST_ACTIVE, true).putBoolean(TEST_NAP_STARTED, false)
-            .putLong("started", now).putString("result", "Test avviato").commit()
-        val manager = context.getSystemService(AlarmManager::class.java) ?: run {
-            p.edit().putString("result", "ERRORE: AlarmManager non disponibile").commit(); return
-        }
-        val events = listOf(
-            Triple("reminder_90", TEST_REMINDER_90, false),
-            Triple("alarm_90", TEST_ALARM_90, true),
-            Triple("reminder_120", TEST_REMINDER_120, false),
-            Triple("alarm_120", TEST_ALARM_120, true)
-        )
-        events.forEachIndexed { index, (slot, requestCode, isAlarm) ->
-            val trigger = now + (index + 1) * 60_000L
-            val receiver = if (isAlarm) NapAlarmReceiver::class.java else NapReminderReceiver::class.java
-            val pi = PendingIntent.getBroadcast(context, requestCode,
-                Intent(context, receiver)
-                    .putExtra(EXTRA_IS_TEST, true).putExtra(EXTRA_TEST_SLOT, slot),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            try {
-                if (isAlarm && canScheduleExact(context)) {
-                    val show = PendingIntent.getActivity(context, requestCode + 20,
-                        Intent(context, Main::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                    manager.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, show), pi)
-                } else if (canScheduleExact(context)) {
-                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
-                } else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
-                p.edit().putString("scheduled_$slot", "Programmato a " +
-                    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(trigger))).commit()
-            } catch (e: RuntimeException) {
-                p.edit().putString("scheduled_$slot", "ERRORE " + e.javaClass.simpleName).commit()
-            }
-        }
-        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
-    }
-
-    @Synchronized
-    fun simulateTestNapStart(context: Context) {
-        PisolinoAlarmEngine.stopTest(context)
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        if (!p.getBoolean(TEST_ACTIVE, false)) {
-            p.edit().putString("result", "Nessun test attivo").commit(); return
-        }
-        val started = p.getLong("started", 0L)
-        val elapsed = System.currentTimeMillis() - started
-        val slots = listOf("reminder_90", "alarm_90", "reminder_120", "alarm_120")
-        val edit = p.edit().putBoolean(TEST_NAP_STARTED, true)
-            .putString("result", "Nuovo pisolino simulato: eventi successivi soppressi")
-        slots.forEachIndexed { index, slot ->
-            if (elapsed < (index + 1) * 60_000L) {
-                edit.putString("delivery_$slot", "SOPPRESSO · nuovo pisolino prima dell'evento")
-            }
-        }
-        edit.commit()
-        cancelPendingTestEvents(context)
-        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
-    }
-
-    @Synchronized
-    fun cancelTestCycle(context: Context) {
-        PisolinoAlarmEngine.stop(context)
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        if (p.getBoolean(TEST_ACTIVE, false)) {
-            p.edit().putBoolean(TEST_ACTIVE, false)
-                .putString("result", "Soppresso: avviato un nuovo pisolino reale").commit()
-            cancelPendingTestEvents(context)
-        }
-    }
-
-    fun clearTest(context: Context) {
-        PisolinoAlarmEngine.stopTest(context)
-        cancelPendingTestEvents(context)
-        context.getSystemService(NotificationManager::class.java)?.apply {
-            cancel(TEST_REMINDER_90); cancel(TEST_ALARM_90)
-            cancel(TEST_REMINDER_120); cancel(TEST_ALARM_120)
-        }
-        context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-    }
-
-    @Synchronized
-    internal fun deliverTestEvent(context: Context, slot: String) {
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        if (!p.getBoolean(TEST_ACTIVE, false)) {
-            p.edit().putString("delivery_$slot", "SOPPRESSO · test non attivo").commit()
-            return
-        }
-        if (p.getBoolean(TEST_NAP_STARTED, false) || SleepState.snapshot(context).isRunning) {
-            p.edit().putString("delivery_$slot", "SOPPRESSO · nuovo pisolino").commit()
-            return
-        }
-        val alarm = slot == "alarm_90" || slot == "alarm_120"
-        if (!alarm && !AlarmPreferences.notificationsEnabled(context)) {
-            p.edit().putString("delivery_$slot", "SOPPRESSO · notifiche OFF").commit()
-            return
-        }
-        val minutes = if (slot.endsWith("90")) MINUTES_90 else MINUTES_120
-        val id = when (slot) {
-            "reminder_90" -> TEST_REMINDER_90
-            "alarm_90" -> TEST_ALARM_90
-            "reminder_120" -> TEST_REMINDER_120
-            else -> TEST_ALARM_120
-        }
-        // Test alarms invoke the same production playback engine; test duration is capped to 20 seconds.
-        if (alarm) {
-            if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
-                setTestDeliveryStatus(context, minutes, true, "RAGGIUNTO · modalità silenziosa")
-            } else {
-                try {
-                    PisolinoAlarmEngine.start(context, minutes, test = true, durationOverrideMs = 20_000L)
-                    setTestDeliveryStatus(context, minutes, true, "MOTORE AVVIATO · controllare audio/vibrazione nel report")
-                } catch (error: Exception) {
-                    setTestDeliveryStatus(context, minutes, true, "ERRORE MOTORE · ${error.javaClass.simpleName}")
-                }
-            }
-        } else {
-            deliverNotification(context, System.currentTimeMillis(), minutes, false, id, isTest = true)
-        }
-        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
-    }
-
-    private fun setTestDeliveryStatus(context: Context, minutes: Int, alarm: Boolean, status: String) {
-        val slot = when {
-            alarm && minutes == MINUTES_90 -> "alarm_90"
-            alarm -> "alarm_120"
-            minutes == MINUTES_90 -> "reminder_90"
-            else -> "reminder_120"
-        }
-        context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit()
-            .putString("delivery_$slot", status).commit()
-    }
-
-    @Synchronized
-    fun testAlarmEngineNow(context: Context) {
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        p.edit().putBoolean(TEST_ACTIVE, true).putBoolean(TEST_NAP_STARTED, false)
-            .putLong("started", System.currentTimeMillis())
-            .putString("result", "Test motore audio manuale · massimo 20 secondi").commit()
+    fun claimAlarm(context: Context, napEnd: Long, slot: Int): Boolean {
+        if (slot !in 0..1) return false
+        val state = SleepState.snapshot(context)
+        if (state.isRunning || state.end != napEnd) return false
+        val doneKey = alarmDoneKey(slot)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(doneKey, false)) return false
         if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
-            p.edit().putString("result", "Modalità silenziosa: nessuna emissione prevista").commit()
-            return
+            markEventDone(context, doneKey)
+            setAlarmDeliveryStatus(context, slot, "Evento raggiunto · modalità silenziosa")
+            return false
         }
-        try {
-            PisolinoAlarmEngine.start(context, 90, test = true, durationOverrideMs = 20_000L)
-            p.edit().putString("engine_test", "Avvio richiesto · 20 secondi").commit()
-        } catch (error: Exception) {
-            p.edit().putString("engine_test", "ERRORE · ${error.javaClass.simpleName}").commit()
-        }
-        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+        markEventDone(context, doneKey)
+        setAlarmDeliveryStatus(context, slot, "Activity sveglia avviata")
+        return true
     }
 
-    fun testReport(context: Context): List<String> {
-        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
-        if (p.getLong("started", 0L) == 0L) {
-            return listOf("Nessun test sequenziale eseguito.", "Motore audio:") +
-                PisolinoAlarmEngine.diagnostic(context)
-        }
-        val lines = mutableListOf(
-            "Sequenza: notifica +1 · sveglia +2 · notifica +3 · sveglia +4 min",
-            "Modalità sveglia: " + AlarmPreferences.mode(context).label,
-            "Notifiche: " + if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF",
-            p.getString("result", "Test in corso") ?: "Test in corso"
-        )
-        listOf("reminder_90", "alarm_90", "reminder_120", "alarm_120").forEach { slot ->
-            lines += slot + ": " + (p.getString("scheduled_$slot", "—") ?: "—") +
-                " · " + (p.getString("delivery_$slot", "In attesa") ?: "In attesa")
-        }
-        lines += "Test su stessi receiver/canali; ID e preferenze separati dalla produzione."
-        lines += "Test motore: " + (p.getString("engine_test", "Sequenza non avviata") ?: "Sequenza non avviata")
-        lines += PisolinoAlarmEngine.diagnostic(context)
-        lines += "La riproduzione effettiva resta da verificare fisicamente sul Galaxy Watch."
-        return lines
+    fun recordAlarmFailure(context: Context, slot: Int, error: Throwable) {
+        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Errore Activity/motore: ${error.javaClass.simpleName}")
     }
-
-    private fun cancelPendingTestEvents(context: Context) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        listOf(
-            TEST_REMINDER_90 to NapReminderReceiver::class.java,
-            TEST_ALARM_90 to NapAlarmReceiver::class.java,
-            TEST_REMINDER_120 to NapReminderReceiver::class.java,
-            TEST_ALARM_120 to NapAlarmReceiver::class.java
-        ).forEach { (id, receiver) ->
-            val pi = PendingIntent.getBroadcast(context, id,
-                Intent(context, receiver),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-            if (pi != null) { am.cancel(pi); pi.cancel() }
-        }
-    }
-
 
     fun notificationStatus(context: Context): String {
         if (!AlarmPreferences.notificationsEnabled(context)) return "Notifiche Pisolino disattivate"
@@ -728,112 +547,81 @@ object NapReminderScheduler {
     fun diagnosticReport(context: Context): List<String> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
-        if (napEnd <= 0L) {
-            return listOf(
-                "Programmazione: nessun evento reale attivo",
-                "Notifiche anticipate: ${if (AlarmPreferences.notificationsEnabled(context)) "attive" else "OFF"}",
-                "Ultimo esito notifica: ${lastNotificationStatus(context)}"
-            )
-        }
+        val config = effectiveSettings(context)
+        val settingsLine = "Finestra: +${config.firstWindowMinutes}/+${config.secondWindowMinutes} min · reminder ${config.reminderLeadMinutes} min prima · debug ${if (config.debugEnabled) "ON" else "OFF"}"
+        if (napEnd <= 0L) return listOf(
+            "Programmazione: nessun ciclo attivo",
+            settingsLine,
+            "Reminder: ${if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF"}",
+            "Ultimo esito: ${lastNotificationStatus(context)}"
+        )
         return listOf(
-            "Fine pisolino registrata: ${SleepState.formatClock(napEnd)}",
-            "Notifiche anticipate: ${if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF"}",
-            "Notifica +90 min (a +85): ${prefs.getString(KEY_REMINDER_90_SCHEDULE, "Stato non disponibile")} · ${prefs.getString(KEY_REMINDER_90_DELIVERY, "In attesa")}",
-            "Sveglia +90 min: ${prefs.getString(KEY_ALARM_90_SCHEDULE, "Stato non disponibile")} · ${prefs.getString(KEY_ALARM_90_DELIVERY, "In attesa")}",
-            "Notifica +120 min (a +115): ${prefs.getString(KEY_REMINDER_120_SCHEDULE, "Stato non disponibile")} · ${prefs.getString(KEY_REMINDER_120_DELIVERY, "In attesa")}",
-            "Sveglia +120 min: ${prefs.getString(KEY_ALARM_120_SCHEDULE, "Stato non disponibile")} · ${prefs.getString(KEY_ALARM_120_DELIVERY, "In attesa")}",
+            "Fine pisolino: ${SleepState.formatClock(napEnd)}",
+            settingsLine,
+            "Reminder +${config.firstWindowMinutes}: ${prefs.getString(KEY_REMINDER_FIRST_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_FIRST_DELIVERY, "In attesa")}",
+            "Sveglia +${config.firstWindowMinutes}: ${prefs.getString(KEY_ALARM_FIRST_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_FIRST_DELIVERY, "In attesa")}",
+            "Reminder +${config.secondWindowMinutes}: ${prefs.getString(KEY_REMINDER_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_SECOND_DELIVERY, "In attesa")}",
+            "Sveglia +${config.secondWindowMinutes}: ${prefs.getString(KEY_ALARM_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_SECOND_DELIVERY, "In attesa")}",
             "Modalità sveglia: ${AlarmPreferences.mode(context).label}",
-            "Ultimo esito notifica: ${lastNotificationStatus(context)}",
-            "La verifica tra le notifiche attive conferma la pubblicazione lato Android, non la visualizzazione sullo schermo."
+            "Reminder: ${if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF"} · ${lastNotificationStatus(context)}",
+            "La pubblicazione Android non certifica la visualizzazione o l'audio sul Watch."
         )
     }
-
-    fun schedulingStatus(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_SCHEDULING_STATUS, null) ?: "Nessun evento programmato"
 
     fun lastNotificationStatus(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_NOTIFICATION_STATUS, null) ?: "Nessun tentativo di invio recente"
+            .getString(KEY_NOTIFICATION_STATUS, null) ?: "Nessun invio recente"
 
     private fun updateSchedulingSummary(context: Context) {
-        setSchedulingStatus(
-            context,
-            if (AlarmPreferences.notificationsEnabled(context))
-                "Sveglie e notifiche anticipate programmate separatamente"
-            else "Sveglie programmate · notifiche anticipate disattivate"
-        )
+        val config = effectiveSettings(context)
+        setSchedulingStatus(context,
+            "Sveglie a schermo intero +${config.firstWindowMinutes}/+${config.secondWindowMinutes}; reminder separati")
     }
 
     private fun setSchedulingStatus(context: Context, value: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_SCHEDULING_STATUS, value).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_SCHEDULING_STATUS, value).commit()
     }
-
     private fun setNotificationStatus(context: Context, value: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_NOTIFICATION_STATUS, value).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NOTIFICATION_STATUS, value).commit()
     }
-
-    private fun setOneReminderScheduleStatus(context: Context, minutes: Int, value: String) =
-        putStatus(context, reminderScheduleKey(minutes), value)
-
-    private fun setOneScheduleStatus(context: Context, minutes: Int, value: String) =
-        putStatus(context, alarmScheduleKey(minutes), value)
-
-    private fun setOneReminderDeliveryStatus(context: Context, minutes: Int, value: String) =
-        putStatus(context, reminderDeliveryKey(minutes), value)
-
-    private fun setOneAlarmDeliveryStatus(context: Context, minutes: Int, value: String) =
-        putStatus(context, alarmDeliveryKey(minutes), value)
-
-    private fun setEventDeliveryStatus(context: Context, minutes: Int, isAlarm: Boolean, value: String) {
-        if (isAlarm) setOneAlarmDeliveryStatus(context, minutes, value)
-        else {
-            setOneReminderDeliveryStatus(context, minutes, value)
-            setNotificationStatus(context, value)
-        }
-    }
-
+    private fun setReminderScheduleStatus(context: Context, slot: Int, value: String) =
+        putStatus(context, reminderScheduleKey(slot), value)
+    private fun setAlarmScheduleStatus(context: Context, slot: Int, value: String) =
+        putStatus(context, alarmScheduleKey(slot), value)
+    private fun setReminderDeliveryStatus(context: Context, slot: Int, value: String) =
+        putStatus(context, reminderDeliveryKey(slot), value)
+    private fun setAlarmDeliveryStatus(context: Context, slot: Int, value: String) =
+        putStatus(context, alarmDeliveryKey(slot), value)
     private fun putStatus(context: Context, key: String, value: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, value).commit()
     }
-
-    private fun reminderScheduleKey(minutes: Int) = if (minutes == MINUTES_90) KEY_REMINDER_90_SCHEDULE else KEY_REMINDER_120_SCHEDULE
-    private fun alarmScheduleKey(minutes: Int) = if (minutes == MINUTES_90) KEY_ALARM_90_SCHEDULE else KEY_ALARM_120_SCHEDULE
-    private fun reminderDeliveryKey(minutes: Int) = if (minutes == MINUTES_90) KEY_REMINDER_90_DELIVERY else KEY_REMINDER_120_DELIVERY
-    private fun alarmDeliveryKey(minutes: Int) = if (minutes == MINUTES_90) KEY_ALARM_90_DELIVERY else KEY_ALARM_120_DELIVERY
-
     private fun markEventDone(context: Context, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).commit()
     }
-
     private fun hasNotificationPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private const val EXTRA_NAP_END = "extra_nap_end"
+    private const val EXTRA_OFFSET_MINUTES = "extra_offset_minutes"
+    private const val EXTRA_SLOT_INDEX = "extra_slot_index"
 }
 
 class NapReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getBooleanExtra("extra_is_test", false)) {
-            NapReminderScheduler.deliverTestEvent(context, intent.getStringExtra("extra_test_slot") ?: return)
-            return
-        }
+        // Old accelerated-test broadcasts are intentionally ignored and cleaned on restore.
+        if (intent.getBooleanExtra("extra_is_test", false)) return
         val end = intent.getLongExtra("extra_nap_end", 0L)
-        val minutes = intent.getIntExtra("extra_offset_minutes", 0)
-        if (end > 0L) NapReminderScheduler.deliver(context, end, minutes)
+        val offset = intent.getIntExtra("extra_offset_minutes", 0)
+        val slot = intent.getIntExtra("extra_slot_index", -1)
+        if (end > 0L && slot in 0..1) NapReminderScheduler.deliver(context, end, offset, slot)
     }
 }
 
+/** Legacy component retained for one update cycle so old pending broadcasts can be cancelled safely. */
 class NapAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getBooleanExtra("extra_is_test", false)) {
-            NapReminderScheduler.deliverTestEvent(context, intent.getStringExtra("extra_test_slot") ?: return)
-            return
-        }
-        val end = intent.getLongExtra("extra_nap_end", 0L)
-        val minutes = intent.getIntExtra("extra_offset_minutes", 0)
-        if (end > 0L) NapReminderScheduler.deliverAlarm(context, end, minutes)
+        NapReminderScheduler.restore(context)
     }
 }
 
@@ -849,8 +637,6 @@ class ExactAlarmPermissionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
             NapReminderScheduler.restore(context)
-            androidx.wear.tiles.TileService.getUpdater(context)
-                .requestUpdate(PisolinoTileService::class.java)
         }
     }
 }
