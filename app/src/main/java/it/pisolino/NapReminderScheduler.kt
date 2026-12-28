@@ -102,6 +102,7 @@ object NapReminderScheduler {
         }
     }
 
+    @Synchronized
     fun cancel(context: Context) {
         cancelAllEvents(context)
         cancelAllNotifications(context)
@@ -473,6 +474,169 @@ object NapReminderScheduler {
         }
     }
 
+
+    // Accelerated test events share the production receiver and Android channels.
+    private const val TEST_PREFS = "nap_reminder_test"
+    private const val TEST_ACTIVE = "active"
+    private const val TEST_NAP_STARTED = "new_nap_started"
+    private const val TEST_REMINDER_90 = 981
+    private const val TEST_ALARM_90 = 982
+    private const val TEST_REMINDER_120 = 983
+    private const val TEST_ALARM_120 = 984
+    private const val EXTRA_IS_TEST = "extra_is_test"
+    private const val EXTRA_TEST_SLOT = "extra_test_slot"
+
+    @Synchronized
+    fun scheduleTestCycle(context: Context) {
+        clearTest(context)
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        p.edit().putBoolean(TEST_ACTIVE, true).putBoolean(TEST_NAP_STARTED, false)
+            .putLong("started", now).putString("result", "Test avviato").commit()
+        val manager = context.getSystemService(AlarmManager::class.java) ?: run {
+            p.edit().putString("result", "ERRORE: AlarmManager non disponibile").commit(); return
+        }
+        val events = listOf(
+            Triple("reminder_90", TEST_REMINDER_90, false),
+            Triple("alarm_90", TEST_ALARM_90, true),
+            Triple("reminder_120", TEST_REMINDER_120, false),
+            Triple("alarm_120", TEST_ALARM_120, true)
+        )
+        events.forEachIndexed { index, (slot, requestCode, isAlarm) ->
+            val trigger = now + (index + 1) * 60_000L
+            val pi = PendingIntent.getBroadcast(context, requestCode,
+                Intent(context, NapReminderReceiver::class.java)
+                    .putExtra(EXTRA_IS_TEST, true).putExtra(EXTRA_TEST_SLOT, slot),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            try {
+                if (isAlarm && canScheduleExact(context)) {
+                    val show = PendingIntent.getActivity(context, requestCode + 20,
+                        Intent(context, Main::class.java),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    manager.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, show), pi)
+                } else if (canScheduleExact(context)) {
+                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
+                } else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pi)
+                p.edit().putString("scheduled_$slot", "Programmato a " +
+                    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(trigger))).commit()
+            } catch (e: RuntimeException) {
+                p.edit().putString("scheduled_$slot", "ERRORE " + e.javaClass.simpleName).commit()
+            }
+        }
+        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+    }
+
+    @Synchronized
+    fun simulateTestNapStart(context: Context) {
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        if (!p.getBoolean(TEST_ACTIVE, false)) {
+            p.edit().putString("result", "Nessun test attivo").commit(); return
+        }
+        p.edit().putBoolean(TEST_NAP_STARTED, true)
+            .putString("result", "Nuovo pisolino simulato: eventi successivi soppressi").commit()
+        cancelPendingTestEvents(context)
+        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+    }
+
+    @Synchronized
+    fun cancelTestCycle(context: Context) {
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        if (p.getBoolean(TEST_ACTIVE, false)) {
+            p.edit().putBoolean(TEST_ACTIVE, false)
+                .putString("result", "Soppresso: avviato un nuovo pisolino reale").commit()
+            cancelPendingTestEvents(context)
+        }
+    }
+
+    fun clearTest(context: Context) {
+        cancelPendingTestEvents(context)
+        context.getSystemService(NotificationManager::class.java)?.apply {
+            cancel(TEST_REMINDER_90); cancel(TEST_ALARM_90)
+            cancel(TEST_REMINDER_120); cancel(TEST_ALARM_120)
+        }
+        context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Synchronized
+    internal fun deliverTestEvent(context: Context, slot: String) {
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        if (!p.getBoolean(TEST_ACTIVE, false)) {
+            p.edit().putString("delivery_$slot", "SOPPRESSO · test non attivo").commit(); return
+        }
+        if (p.getBoolean(TEST_NAP_STARTED, false) || SleepState.snapshot(context).isRunning) {
+            p.edit().putString("delivery_$slot", "SOPPRESSO · nuovo pisolino").commit(); return
+        }
+        val alarm = slot == "alarm_90" || slot == "alarm_120"
+        if (!alarm && !AlarmPreferences.notificationsEnabled(context)) {
+            p.edit().putString("delivery_$slot", "SOPPRESSO · notifiche OFF").commit(); return
+        }
+        if (!hasNotificationPermission(context)) {
+            p.edit().putString("delivery_$slot", "BLOCCATO · permesso notifiche").commit(); return
+        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm == null || !nm.areNotificationsEnabled()) {
+            p.edit().putString("delivery_$slot", "BLOCCATO · notifiche sistema").commit(); return
+        }
+        refreshChannel(context)
+        val channel = if (alarm) AlarmPreferences.channelId(context) else STANDARD_NOTIFICATION_CHANNEL
+        val id = when (slot) {
+            "reminder_90" -> TEST_REMINDER_90
+            "alarm_90" -> TEST_ALARM_90
+            "reminder_120" -> TEST_REMINDER_120
+            else -> TEST_ALARM_120
+        }
+        val text = when (slot) {
+            "reminder_90" -> "TEST · prima notifica anticipata"
+            "alarm_90" -> "TEST · prima sveglia"
+            "reminder_120" -> "TEST · seconda notifica anticipata"
+            else -> "TEST · seconda sveglia"
+        }
+        val n = Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(if (alarm) "TEST · Sveglia Pisolino" else "TEST · Promemoria Pisolino")
+            .setContentText(text)
+            .setCategory(if (alarm) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
+            .setAutoCancel(false).setVisibility(Notification.VISIBILITY_PRIVATE).build()
+        try {
+            nm.notify(id, n)
+            p.edit().putString("delivery_$slot",
+                if (nm.activeNotifications.any { it.id == id }) "PUBBLICATO · attivo in Android"
+                else "INVIO richiesto · non rilevato attivo").commit()
+        } catch (e: RuntimeException) {
+            p.edit().putString("delivery_$slot", "ERRORE " + e.javaClass.simpleName).commit()
+        }
+        androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
+    }
+
+    fun testReport(context: Context): List<String> {
+        val p = context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
+        if (p.getLong("started", 0L) == 0L) return listOf("Nessun test eseguito.")
+        val lines = mutableListOf(
+            "Sequenza: notifica +1 · sveglia +2 · notifica +3 · sveglia +4 min",
+            "Modalità sveglia: " + AlarmPreferences.mode(context).label,
+            "Notifiche: " + if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF",
+            p.getString("result", "Test in corso") ?: "Test in corso"
+        )
+        listOf("reminder_90", "alarm_90", "reminder_120", "alarm_120").forEach { slot ->
+            lines += slot + ": " + (p.getString("scheduled_$slot", "—") ?: "—") +
+                " · " + (p.getString("delivery_$slot", "In attesa") ?: "In attesa")
+        }
+        lines += "Test su stessi receiver/canali; ID e preferenze separati dalla produzione."
+        lines += "Suono/vibrazione effettivi da confermare fisicamente sul Watch."
+        return lines
+    }
+
+    private fun cancelPendingTestEvents(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        listOf(TEST_REMINDER_90, TEST_ALARM_90, TEST_REMINDER_120, TEST_ALARM_120).forEach { id ->
+            val pi = PendingIntent.getBroadcast(context, id,
+                Intent(context, NapReminderReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+            if (pi != null) { am.cancel(pi); pi.cancel() }
+        }
+    }
+
+
     fun notificationStatus(context: Context): String {
         if (!AlarmPreferences.notificationsEnabled(context)) return "Notifiche Pisolino disattivate"
         if (!hasNotificationPermission(context)) return "Permesso notifiche non concesso"
@@ -579,6 +743,10 @@ object NapReminderScheduler {
 
 class NapReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("extra_is_test", false)) {
+            NapReminderScheduler.deliverTestEvent(context, intent.getStringExtra("extra_test_slot") ?: return)
+            return
+        }
         val end = intent.getLongExtra("extra_nap_end", 0L)
         val minutes = intent.getIntExtra("extra_offset_minutes", 0)
         if (end > 0L) NapReminderScheduler.deliver(context, end, minutes)
