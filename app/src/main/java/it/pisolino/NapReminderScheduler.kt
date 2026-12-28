@@ -194,6 +194,7 @@ object NapReminderScheduler {
         }
     }
 
+    @Synchronized
     internal fun deliver(context: Context, napEnd: Long, minutes: Int) {
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) return
@@ -245,12 +246,22 @@ object NapReminderScheduler {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .build()
 
+        val notificationId = if (minutes == MINUTES_90) NOTIFICATION_90 else NOTIFICATION_120
         try {
-            manager.notify(if (minutes == MINUTES_90) NOTIFICATION_90 else NOTIFICATION_120, notification)
-            prefs.edit().putBoolean(key, true).commit()
-            setNotificationStatus(context, "Ultima notifica inviata correttamente")
+            manager.notify(notificationId, notification)
+            // Ported from the proven experimental test path: do not mark a reminder
+            // as delivered until Android reports it among the active notifications.
+            val isActive = manager.activeNotifications.any { it.id == notificationId }
+            if (isActive) {
+                prefs.edit().putBoolean(key, true).commit()
+                setNotificationStatus(context, "Notifica pubblicata e presente tra quelle attive")
+            } else {
+                setNotificationStatus(context, "Pubblicazione richiesta ma notifica non rilevata tra quelle attive")
+            }
         } catch (_: SecurityException) {
             setNotificationStatus(context, "Android ha negato l'invio della notifica")
+        } catch (error: RuntimeException) {
+            setNotificationStatus(context, "Errore invio notifica: ${error.javaClass.simpleName}")
         }
     }
 
