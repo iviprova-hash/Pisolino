@@ -134,6 +134,13 @@ object SleepState {
         NapReminderScheduler.schedule(context, now)
     }
 
+    /** Records a diaper change immediately from the Tile baby-face button. */
+    fun recordDiaperNow(context: Context, now: Long = System.currentTimeMillis()) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_DIAPER_LAST, now)
+            .commit()
+    }
+
     /** Stores a manually selected elapsed time since the last diaper change. */
     fun setDiaperElapsed(context: Context, elapsedMs: Long, now: Long = System.currentTimeMillis()) {
         val safeElapsed = elapsedMs.coerceAtLeast(0L)
