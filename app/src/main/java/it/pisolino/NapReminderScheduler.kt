@@ -325,7 +325,7 @@ object NapReminderScheduler {
 
     private fun alarmActivityPendingIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return if (Build.VERSION.SDK_INT >= 35) {
+        return if (Build.VERSION.SDK_INT >= 34) {
             val options = ActivityOptions.makeBasic().apply {
                 pendingIntentCreatorBackgroundActivityStartMode =
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
