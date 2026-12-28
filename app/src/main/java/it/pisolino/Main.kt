@@ -15,6 +15,12 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.SystemClock
+import android.widget.SeekBar
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -35,7 +41,10 @@ class Main : Activity() {
     private var showingHistory = false
     private var showingAlarmSettings = false
     private var showingAlarmTest = false
+    private var showingRingtoneSettings = false
     private var exactPermissionDialogShown = false
+    private var lastSoundTapAt = 0L
+    private var previewPlayer: MediaPlayer? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -65,6 +74,7 @@ class Main : Activity() {
     override fun onBackPressed() {
         when {
             showingAlarmTest -> { showingAlarmTest = false; showingAlarmSettings = true; render() }
+            showingRingtoneSettings -> { showingRingtoneSettings = false; render() }
             showingAlarmSettings -> { showingAlarmSettings = false; render() }
             showingHistory -> { showingHistory = false; render() }
             else -> super.onBackPressed()
@@ -95,6 +105,7 @@ class Main : Activity() {
         when {
             showingHistory -> renderHistory()
             showingAlarmTest -> renderAlarmTest()
+            showingRingtoneSettings -> renderRingtoneSettings()
             showingAlarmSettings -> renderAlarmSettings()
             else -> renderHome()
         }
@@ -412,8 +423,17 @@ class Main : Activity() {
             grid.addView(row, LinearLayout.LayoutParams(-1, dp(cell)).apply { bottomMargin = dp(rowGap) })
         }
         addGridRow(
-            alarmIconButton(AppIcon.SOUND, "Solo suono", mode == AlarmPreferences.Mode.SOUND_ONLY) {
-                AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_ONLY); renderAlarmSettings()
+            alarmIconButton(AppIcon.SOUND, "Solo suono · doppio tocco per suoneria", mode == AlarmPreferences.Mode.SOUND_ONLY) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastSoundTapAt in 1..450) {
+                    lastSoundTapAt = 0L
+                    showingRingtoneSettings = true
+                    render()
+                } else {
+                    lastSoundTapAt = now
+                    AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_ONLY)
+                    renderAlarmSettings()
+                }
             },
             alarmIconButton(AppIcon.SOUND_VIBRATE, "Suono e vibrazione", mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE) {
                 AlarmPreferences.setMode(this, AlarmPreferences.Mode.SOUND_AND_VIBRATE); renderAlarmSettings()
@@ -478,6 +498,103 @@ class Main : Activity() {
             showingAlarmSettings = false; render()
         }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
         setContentView(root)
+    }
+
+
+    private fun renderRingtoneSettings() {
+        val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        root.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply { text = "♫  Suoneria" },
+            LinearLayout.LayoutParams(-1, dp(32)))
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        val uri = AlarmPreferences.alarmUri(this)
+        val ringtone = runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull()
+            ?: "Suoneria predefinita"
+        content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply { text = ringtone; setPadding(0, dp(4), 0, dp(8)) })
+        content.addView(actionButton("Scegli suoneria") {
+            val pick = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Suoneria sveglia Pisolino")
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmPreferences.alarmUri(this@Main))
+            }
+            startActivityForResult(pick, REQUEST_RINGTONE)
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(5) })
+        content.addView(actionButton("▶  Anteprima suoneria") { previewAlarmTone() },
+            LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(8) })
+        content.addView(makeText(11f, Color.WHITE).apply { text = "Volume sveglia · ${(AlarmPreferences.volume(this@Main) * 100).toInt()}%" })
+        val volume = SeekBar(this).apply {
+            max = 100
+            progress = (AlarmPreferences.volume(this@Main) * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) AlarmPreferences.setVolume(this@Main, progress)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        content.addView(volume, LinearLayout.LayoutParams(-1, dp(32)))
+        content.addView(makeText(11f, Color.WHITE).apply {
+            text = "Durata massima · ${AlarmPreferences.durationSeconds(this@Main)} secondi"
+            setPadding(0, dp(6), 0, 0)
+        })
+        val duration = SeekBar(this).apply {
+            max = 170
+            progress = AlarmPreferences.durationSeconds(this@Main) - 10
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) AlarmPreferences.setDurationSeconds(this@Main, progress + 10)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        content.addView(duration, LinearLayout.LayoutParams(-1, dp(32)))
+        content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
+            text = "La sveglia si arresta automaticamente al termine della durata impostata."
+            setPadding(0, dp(3), 0, dp(5))
+        })
+        root.addView(ScrollView(this).apply { isFillViewport = true; addView(content) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeRoundButton(AppIcon.BACK, "Indietro", Color.rgb(34, 57, 67), Color.rgb(181, 202, 207)) {
+            stopPreview()
+            showingRingtoneSettings = false
+            render()
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { topMargin = dp(3); bottomMargin = dp(2) })
+        setContentView(root)
+    }
+
+    private fun previewAlarmTone() {
+        stopPreview()
+        try {
+            val mp = MediaPlayer()
+            previewPlayer = mp
+            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            mp.setDataSource(this, AlarmPreferences.alarmUri(this))
+            mp.setVolume(AlarmPreferences.volume(this), AlarmPreferences.volume(this))
+            mp.setOnCompletionListener { stopPreview() }
+            mp.setOnErrorListener { _, _, _ -> stopPreview(); true }
+            mp.prepareAsync()
+            mp.setOnPreparedListener { it.start() }
+        } catch (_: Exception) { stopPreview() }
+    }
+
+    private fun stopPreview() {
+        runCatching { previewPlayer?.stop() }
+        runCatching { previewPlayer?.release() }
+        previewPlayer = null
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_RINGTONE && resultCode == RESULT_OK) {
+            val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            AlarmPreferences.setAlarmUri(this, uri)
+            renderRingtoneSettings()
+        }
     }
 
     private fun renderAlarmTest() {
@@ -653,10 +770,12 @@ class Main : Activity() {
     }
 
     override fun onDestroy() {
+        stopPreview()
         super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_NOTIFICATIONS = 1001
+        private const val REQUEST_RINGTONE = 1002
     }
 }
