@@ -44,13 +44,14 @@ class PisolinoTileService : TileService() {
             when (requestParams.currentState.lastClickableId) {
                 START_ID -> SleepState.startNap(this)
                 STOP_ID -> SleepState.stopNap(this)
-                DIAPER_ID -> {
+                DIAPER_EDIT_ID -> {
                     startActivity(
                         Intent(this, Main::class.java)
                             .putExtra(Main.EXTRA_OPEN_DIAPER_EDITOR, true)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     )
                 }
+                DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
             }
 
             val state = SleepState.snapshot(this)
@@ -110,8 +111,15 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    icon(diaperIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())),
-                                    spacer(width = 8f.dp),
+                                    iconButton(
+                                        onClick = clickable(action = loadAction(), id = DIAPER_EDIT_ID),
+                                        width = 38f.dp,
+                                        height = 38f.dp,
+                                        iconContent = {
+                                            icon(diaperIcon, width = 27f.dp, height = 27f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt()))
+                                        }
+                                    ),
+                                    spacer(width = 5f.dp),
                                     text(diaperElapsed.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
@@ -127,19 +135,19 @@ class PisolinoTileService : TileService() {
                                             action = loadAction(),
                                             id = if (state.isRunning) STOP_ID else START_ID
                                         ),
-                                        width = 46f.dp,
-                                        height = 46f.dp,
+                                        width = 40f.dp,
+                                        height = 40f.dp,
                                         iconContent = {
-                                            icon(playIcon, width = 22f.dp, height = 22f.dp)
+                                            icon(playIcon, width = 19f.dp, height = 19f.dp)
                                         }
                                     ),
                                     spacer(width = 10f.dp),
                                     iconButton(
-                                        onClick = clickable(action = loadAction(), id = DIAPER_ID),
-                                        width = 46f.dp,
-                                        height = 46f.dp,
+                                        onClick = clickable(action = loadAction(), id = DIAPER_NOW_ID),
+                                        width = 40f.dp,
+                                        height = 40f.dp,
                                         iconContent = {
-                                            icon(babyIcon, width = 24f.dp, height = 24f.dp)
+                                            icon(babyIcon, width = 20f.dp, height = 20f.dp)
                                         }
                                     ),
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
@@ -165,6 +173,7 @@ class PisolinoTileService : TileService() {
     companion object {
         private const val START_ID = "start_sleep"
         private const val STOP_ID = "stop_sleep"
-        private const val DIAPER_ID = "record_diaper"
+        private const val DIAPER_EDIT_ID = "edit_diaper_elapsed"
+        private const val DIAPER_NOW_ID = "record_diaper_now"
     }
 }
