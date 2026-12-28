@@ -12,7 +12,7 @@ import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
 import androidx.wear.protolayout.material3.ButtonColors
-import androidx.wear.protolayout.material3.Typography.BODY_EXTRA_SMALL
+import androidx.wear.protolayout.material3.Typography.BODY_SMALL
 import androidx.wear.protolayout.material3.Typography.TITLE_MEDIUM
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -105,7 +105,7 @@ class PisolinoTileService : TileService() {
                                         colors = darkButtonColors,
                                         iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
-                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_EXTRA_SMALL, maxLines = 2),
+                                    text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_SMALL, maxLines = 2),
                                     width = 56f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
@@ -135,7 +135,7 @@ class PisolinoTileService : TileService() {
                                 ),
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
                             ),
-                            spacer(height = 3f.dp),
+                            spacer(height = 7f.dp),
                             row(
                                 iconButton(
                                     onClick = clickable(
