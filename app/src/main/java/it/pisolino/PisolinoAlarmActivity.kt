@@ -56,6 +56,10 @@ class PisolinoAlarmActivity : Activity() {
             return
         }
 
+        getSharedPreferences("nap_alarm_engine", MODE_PRIVATE).edit()
+            .putString("engine_state", if (isTest) "Test Activity avviato" else "Sveglia Activity avviata")
+            .putString("engine_mode", AlarmPreferences.mode(this).label)
+            .putLong("engine_started", System.currentTimeMillis()).commit()
         renderAlarmUi(isTest)
         try {
             startAlarmOutput()
