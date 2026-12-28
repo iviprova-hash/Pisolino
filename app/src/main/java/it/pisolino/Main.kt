@@ -521,9 +521,9 @@ class Main : Activity() {
         val defaultUri = AlarmPreferences.defaultAlarmUri()
         entries += "Predefinita" to defaultUri
         if (cursor != null) {
-            val titleColumn = cursor.getColumnIndex(RingtoneManager.TITLE_COLUMN)
-            val uriColumn = cursor.getColumnIndex(RingtoneManager.URI_COLUMN)
-            val idColumn = cursor.getColumnIndex(RingtoneManager.ID_COLUMN)
+            val titleColumn = cursor.getColumnIndex("title")
+            val uriColumn = cursor.getColumnIndex("uri")
+            val idColumn = cursor.getColumnIndex("_id")
             while (cursor.moveToNext()) {
                 val title = if (titleColumn >= 0) cursor.getString(titleColumn) else "Suoneria"
                 val base = if (uriColumn >= 0) cursor.getString(uriColumn) else null
