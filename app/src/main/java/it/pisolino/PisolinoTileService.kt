@@ -52,6 +52,7 @@ class PisolinoTileService : TileService() {
                     )
                 }
                 DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
+                MOON_ID, SUN_ID -> Unit // Reserved interactive targets for future features.
             }
 
             val state = SleepState.snapshot(this)
@@ -89,8 +90,13 @@ class PisolinoTileService : TileService() {
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             box(
                                 row(
-                                    icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())),
-                                    spacer(width = 8f.dp),
+                                    iconButton(
+                                        onClick = clickable(action = loadAction(), id = MOON_ID),
+                                        width = 36f.dp,
+                                        height = 36f.dp,
+                                        iconContent = { icon(moonIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
+                                    ),
+                                    spacer(width = 5f.dp),
                                     text(nextNap.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
@@ -100,8 +106,13 @@ class PisolinoTileService : TileService() {
                             ),
                             box(
                                 row(
-                                    icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())),
-                                    spacer(width = 8f.dp),
+                                    iconButton(
+                                        onClick = clickable(action = loadAction(), id = SUN_ID),
+                                        width = 36f.dp,
+                                        height = 36f.dp,
+                                        iconContent = { icon(sunIcon, width = 22f.dp, height = 22f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
+                                    ),
+                                    spacer(width = 5f.dp),
                                     text(sinceLast.layoutString, typography = TITLE_MEDIUM),
                                     width = 156f.dp,
                                     verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
@@ -175,5 +186,7 @@ class PisolinoTileService : TileService() {
         private const val STOP_ID = "stop_sleep"
         private const val DIAPER_EDIT_ID = "edit_diaper_elapsed"
         private const val DIAPER_NOW_ID = "record_diaper_now"
+        private const val MOON_ID = "moon_future_action"
+        private const val SUN_ID = "sun_future_action"
     }
 }
