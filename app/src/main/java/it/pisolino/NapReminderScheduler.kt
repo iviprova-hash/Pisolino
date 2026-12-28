@@ -216,6 +216,8 @@ object NapReminderScheduler {
     fun restore(context: Context) {
         refreshChannel(context)
         cancelLegacyTestEvents(context)
+        cancelLegacyAlarmBroadcasts(context)
+        cancelLegacyAlarmActivities(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         if (napEnd <= 0L) return
@@ -408,6 +410,17 @@ object NapReminderScheduler {
         for (requestCode in listOf(ALARM_FIRST_REQUEST, ALARM_SECOND_REQUEST)) {
             val pi = PendingIntent.getBroadcast(
                 context, requestCode, Intent(context, NapAlarmReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) { manager.cancel(pi); pi.cancel() }
+        }
+    }
+
+    private fun cancelLegacyAlarmActivities(context: Context) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        for (requestCode in listOf(ALARM_FIRST_REQUEST, ALARM_SECOND_REQUEST)) {
+            val pi = PendingIntent.getActivity(
+                context, requestCode, Intent(context, PisolinoAlarmActivity::class.java),
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
             if (pi != null) { manager.cancel(pi); pi.cancel() }
