@@ -506,23 +506,41 @@ class Main : Activity() {
         root.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply { text = "♫  Suoneria" },
             LinearLayout.LayoutParams(-1, dp(32)))
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        val uri = AlarmPreferences.alarmUri(this)
-        val ringtone = runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull()
-            ?: "Suoneria predefinita"
-        content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply { text = ringtone; setPadding(0, dp(4), 0, dp(8)) })
-        content.addView(actionButton("Scegli suoneria") {
-            val pick = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Suoneria sveglia Pisolino")
-                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmPreferences.alarmUri(this@Main))
+        val cursor = RingtoneManager(this).apply { setType(RingtoneManager.TYPE_ALARM) }.cursor
+        val entries = mutableListOf<Pair<String, Uri>>()
+        val defaultUri = AlarmPreferences.defaultAlarmUri()
+        entries += "Predefinita" to defaultUri
+        if (cursor != null) {
+            val titleColumn = cursor.getColumnIndex(RingtoneManager.TITLE_COLUMN)
+            val uriColumn = cursor.getColumnIndex(RingtoneManager.URI_COLUMN)
+            val idColumn = cursor.getColumnIndex(RingtoneManager.ID_COLUMN)
+            while (cursor.moveToNext()) {
+                val title = if (titleColumn >= 0) cursor.getString(titleColumn) else "Suoneria"
+                val base = if (uriColumn >= 0) cursor.getString(uriColumn) else null
+                val id = if (idColumn >= 0) cursor.getString(idColumn) else null
+                if (!base.isNullOrBlank() && !id.isNullOrBlank()) {
+                    entries += title to Uri.parse("$base/$id")
+                }
             }
-            startActivityForResult(pick, REQUEST_RINGTONE)
-        }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(5) })
+            cursor.close()
+        }
+        val selected = AlarmPreferences.alarmUri(this)
+        val selectedTitle = entries.firstOrNull { it.second == selected }?.first ?: "Suoneria personalizzata"
+        content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
+            text = "Selezionata: $selectedTitle"; setPadding(0, dp(4), 0, dp(8))
+        })
+        entries.distinctBy { it.second }.forEach { (title, uri) ->
+            content.addView(actionButton(if (uri == selected) "✓  $title" else title) {
+                AlarmPreferences.setAlarmUri(this, uri)
+                stopPreview()
+                renderRingtoneSettings()
+            }, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
+        }
         content.addView(actionButton("▶  Anteprima suoneria") { previewAlarmTone() },
-            LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(8) })
-        content.addView(makeText(11f, Color.WHITE).apply { text = "Volume sveglia · ${(AlarmPreferences.volume(this@Main) * 100).toInt()}%" })
+            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5); bottomMargin = dp(8) })
+        content.addView(makeText(11f, Color.WHITE).apply {
+            text = "Volume sveglia · ${(AlarmPreferences.volume(this@Main) * 100).toInt()}%"
+        })
         val volume = SeekBar(this).apply {
             max = 100
             progress = (AlarmPreferences.volume(this@Main) * 100).toInt()
