@@ -101,8 +101,10 @@ object SleepState {
     fun startNap(context: Context, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong(KEY_START, 0L) != 0L) return
-        prefs.edit().putLong(KEY_START, now).apply()
+        prefs.edit().putLong(KEY_START, now).commit()
         NapReminderScheduler.cancel(context)
+        // Starting a real nap invalidates any remaining alarms in the diagnostic pair.
+        NapReminderTestScheduler.cancelForNewNap(context)
     }
 
     /** Idempotent stop operation for Tile clicks: duplicate requests cannot restart a nap. */
