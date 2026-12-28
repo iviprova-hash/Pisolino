@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.KeyEvent
 
 /** Dedicated full-screen alarm UI. Audio and vibration live while this Activity is visible. */
 class PisolinoAlarmActivity : Activity() {
@@ -39,6 +40,8 @@ class PisolinoAlarmActivity : Activity() {
             setTurnScreenOn(true)
         }
         setVolumeControlStream(AudioManager.STREAM_ALARM)
+        window.decorView.isFocusableInTouchMode = true
+        window.decorView.requestFocus()
 
         val isTest = intent.getBooleanExtra(EXTRA_TEST, false)
         val napEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
@@ -61,6 +64,16 @@ class PisolinoAlarmActivity : Activity() {
             NapReminderScheduler.recordAlarmFailure(this, slot, error)
             stopAlarm("Errore di avvio")
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val audio = getSystemService(AudioManager::class.java)
+            val direction = if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+            audio?.adjustStreamVolume(AudioManager.STREAM_ALARM, direction, AudioManager.FLAG_SHOW_UI)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun renderAlarmUi(isTest: Boolean) {
