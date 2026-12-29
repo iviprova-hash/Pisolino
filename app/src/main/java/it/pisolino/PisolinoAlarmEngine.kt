@@ -205,10 +205,19 @@ class PisolinoAlarmEngine : Service() {
         val stopAction = Notification.Action.Builder(
             android.R.drawable.ic_menu_close_clear_cancel, "FERMA", stopPendingIntent
         ).build()
+        val openIntent = Intent(this, PisolinoAlarmActivity::class.java)
+            .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
+            .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val openPendingIntent = PendingIntent.getActivity(
+            this, NOTIFICATION_OPEN_REQUEST, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Sveglia Pisolino attiva")
-            .setContentText("Azione disponibile: FERMA")
+            .setContentText("Tocca per aprire FERMA o usa l'azione rapida")
+            .setContentIntent(openPendingIntent)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true)
@@ -256,6 +265,7 @@ class PisolinoAlarmEngine : Service() {
         private const val CHANNEL_ID = "pisolino_alarm_engine_v1"
         private const val NOTIFICATION_ID = 7791
         private const val NOTIFICATION_STOP_REQUEST = 7792
+        private const val NOTIFICATION_OPEN_REQUEST = 7793
         private const val ACTION_START = "it.pisolino.alarm.START"
         private const val ACTION_STOP = "it.pisolino.alarm.STOP"
         private const val EXTRA_TEST = "extra_engine_test"
