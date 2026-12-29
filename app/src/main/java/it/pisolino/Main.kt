@@ -628,7 +628,7 @@ class Main : Activity() {
     private fun renderAlarmTest() {
         val root = baseRoot().apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
         root.addView(makeText(16f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Test e debug sveglia"
+            text = "Finestre e test sveglia"
         }, LinearLayout.LayoutParams(-1, dp(34)))
 
         val current = NapReminderScheduler.debugSettings(this)
@@ -658,7 +658,7 @@ class Main : Activity() {
             setPadding(dp(4), 0, dp(4), 0)
         }
         content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
-            text = "Parametri temporanei per i prossimi cicli. Il funzionamento normale resta +90/+120 min e reminder 5 min prima."
+            text = "Impostazioni globali dell'app: dopo ogni STOP le sveglie saranno programmate agli intervalli scelti. I reminder, se attivi, arriveranno in anticipo del tempo indicato."
             setPadding(0, dp(3), 0, dp(6))
         })
         fun pickerRow(label: String, picker: NumberPicker) {
@@ -677,7 +677,7 @@ class Main : Activity() {
         pickerRow("Seconda finestra · minuti", secondPicker)
         pickerRow("Reminder anticipato · minuti", leadPicker)
 
-        content.addView(actionButton(if (current.enabled) "Debug ATTIVO · salva parametri" else "Attiva debug e salva") {
+        content.addView(actionButton("Salva impostazioni per tutta l'app") {
             val ok = NapReminderScheduler.saveDebugSettings(
                 this,
                 true,
@@ -688,7 +688,7 @@ class Main : Activity() {
             if (!ok) {
                 android.widget.Toast.makeText(this, "Valori non validi: controlla finestre e anticipo", android.widget.Toast.LENGTH_LONG).show()
             } else {
-                android.widget.Toast.makeText(this, "Debug attivo per i prossimi cicli", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Impostazioni salvate e applicate", android.widget.Toast.LENGTH_SHORT).show()
             }
             renderAlarmTest()
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(5); bottomMargin = dp(4) })
@@ -697,7 +697,7 @@ class Main : Activity() {
             PisolinoAlarmActivity.launchTest(this)
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
 
-        content.addView(actionButton("Disattiva debug · ripristina 90/120 e 5 min") {
+        content.addView(actionButton("Ripristina valori predefiniti · 1h 30m / 2h") {
             NapReminderScheduler.resetDebugSettings(this)
             renderAlarmTest()
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(7) })
@@ -713,7 +713,7 @@ class Main : Activity() {
             }, LinearLayout.LayoutParams(-1, -2))
         }
         content.addView(makeText(9f, Color.rgb(181, 202, 207)).apply {
-            text = "Per provare il percorso reale: attiva un nuovo pisolino e poi fermalo. I valori debug si applicheranno a quel ciclo; nessun canale o receiver di test viene usato."
+            text = "Per verificare il percorso reale: avvia un pisolino e poi fermalo. Le impostazioni qui sopra valgono anche per il normale utilizzo; l'anteprima resta un test separato."
             gravity = Gravity.START
             setPadding(dp(4), dp(6), dp(4), dp(6))
         })
