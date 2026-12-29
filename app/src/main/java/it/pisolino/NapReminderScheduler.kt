@@ -94,6 +94,7 @@ object NapReminderScheduler {
             .putInt("second_window", secondWindowMinutes)
             .putInt("reminder_lead", reminderLeadMinutes)
             .commit()
+        reschedulePendingEvents(context)
         return true
     }
 
@@ -104,17 +105,56 @@ object NapReminderScheduler {
             .putInt("second_window", DEFAULT_SECOND_MINUTES)
             .putInt("reminder_lead", DEFAULT_REMINDER_LEAD_MINUTES)
             .commit()
+        reschedulePendingEvents(context)
     }
 
     private fun effectiveSettings(context: Context): EffectiveSettings {
-        val debug = debugSettings(context)
-        return if (debug.enabled) {
-            EffectiveSettings(debug.firstWindowMinutes, debug.secondWindowMinutes,
-                debug.reminderLeadMinutes, true)
-        } else {
-            EffectiveSettings(DEFAULT_FIRST_MINUTES, DEFAULT_SECOND_MINUTES,
-                DEFAULT_REMINDER_LEAD_MINUTES, false)
+        // Values edited in the Test/diagnostics section are the app-wide nap windows.
+        // The legacy "enabled" flag is intentionally ignored so settings never silently
+        // fall back to fixed defaults during normal use.
+        val configured = debugSettings(context)
+        return EffectiveSettings(
+            configured.firstWindowMinutes,
+            configured.secondWindowMinutes,
+            configured.reminderLeadMinutes,
+            true
+        )
+    }
+
+    fun configuredWindowMinutes(context: Context): Pair<Int, Int> {
+        val config = effectiveSettings(context)
+        return config.firstWindowMinutes to config.secondWindowMinutes
+    }
+
+    /**
+     * Rebuild only pending events after a settings change. Already delivered events stay
+     * marked as done, and a running nap is left untouched; its STOP will use the new values.
+     */
+    @Synchronized
+    private fun reschedulePendingEvents(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val napEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (napEnd <= 0L) return
+
+        val state = SleepState.snapshot(context)
+        if (state.isRunning || state.end != napEnd) return
+
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        cancelAlarmEvents(context)
+        cancelReminderEvents(context)
+
+        val config = effectiveSettings(context)
+        for (slot in 0..1) {
+            val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+            if (!prefs.getBoolean(alarmDoneKey(slot), false)) {
+                restoreAlarmEvent(context, manager, napEnd, offset, slot)
+            }
+            if (AlarmPreferences.notificationsEnabled(context) &&
+                !prefs.getBoolean(reminderDoneKey(slot), false)) {
+                restoreReminderEvent(context, manager, napEnd, offset, slot, config.reminderLeadMinutes)
+            }
         }
+        updateSchedulingSummary(context)
     }
 
     fun canScheduleExact(context: Context): Boolean =
