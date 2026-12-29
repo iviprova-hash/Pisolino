@@ -30,6 +30,9 @@ object NapReminderScheduler {
     private const val KEY_REMINDER_SECOND_DONE = "reminder_120_done"
     private const val KEY_ALARM_FIRST_DONE = "alarm_90_done"
     private const val KEY_ALARM_SECOND_DONE = "alarm_120_done"
+    private const val KEY_ACTIVE_ALARM = "alarm_active"
+    private const val KEY_ACTIVE_ALARM_STARTED = "alarm_active_started"
+    private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
 
     private const val KEY_SCHEDULING_STATUS = "scheduling_status"
     private const val KEY_NOTIFICATION_STATUS = "notification_status"
@@ -216,7 +219,8 @@ object NapReminderScheduler {
     fun restore(context: Context) {
         refreshChannel(context)
         cancelLegacyTestEvents(context)
-        cancelLegacyAlarmBroadcasts(context)
+        // Do not cancel NapAlarmReceiver PendingIntents here: request codes 911/912
+        // are also used by the currently scheduled alarms. Extras do not identify a PendingIntent.
         cancelLegacyAlarmActivities(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
@@ -522,20 +526,58 @@ object NapReminderScheduler {
         if (slot !in 0..1) return false
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) return false
-        val doneKey = alarmDoneKey(slot)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val doneKey = alarmDoneKey(slot)
         if (prefs.getBoolean(doneKey, false)) return false
+
+        // Reject stale deliveries. Never replay the +90 minute alarm after the +120 window has arrived.
+        val config = effectiveSettings(context)
+        val offsetMinutes = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+        val expectedAt = napEnd + offsetMinutes * 60_000L
+        val now = System.currentTimeMillis()
+        if (now < expectedAt - 30_000L) return false
+        if (now - expectedAt > MAX_ALARM_LATENESS_MS) {
+            markEventDone(context, doneKey)
+            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
+            return false
+        }
+
+        // Only one alarm session may own audio/vibration at a time. Recover a stale lock
+        // if Android killed the service without a normal shutdown callback.
+        if (prefs.getBoolean(KEY_ACTIVE_ALARM, false)) {
+            val activeSince = prefs.getLong(KEY_ACTIVE_ALARM_STARTED, 0L)
+            val recoveryWindow = AlarmPreferences.durationMs(context) + 120_000L
+            if (activeSince > 0L && now - activeSince <= recoveryWindow) {
+                markEventDone(context, doneKey)
+                setAlarmDeliveryStatus(context, slot, "Saltata · un altro allarme è ancora attivo")
+                return false
+            }
+            prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false).remove(KEY_ACTIVE_ALARM_STARTED).commit()
+        }
+
         if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
             markEventDone(context, doneKey)
             setAlarmDeliveryStatus(context, slot, "Evento raggiunto · modalità silenziosa")
             return false
         }
-        markEventDone(context, doneKey)
-        setAlarmDeliveryStatus(context, slot, "Activity sveglia avviata")
+        prefs.edit()
+            .putBoolean(doneKey, true)
+            .putBoolean(KEY_ACTIVE_ALARM, true)
+            .putLong(KEY_ACTIVE_ALARM_STARTED, now)
+            .commit()
+        setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
         return true
     }
 
+    internal fun releaseAlarmClaim(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACTIVE_ALARM, false)
+            .remove(KEY_ACTIVE_ALARM_STARTED)
+            .commit()
+    }
+
     fun recordAlarmFailure(context: Context, slot: Int, error: Throwable) {
+        releaseAlarmClaim(context)
         if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Errore motore audio: ${error.javaClass.simpleName}")
     }
 
@@ -579,6 +621,8 @@ object NapReminderScheduler {
             "Reminder +${config.secondWindowMinutes}: ${prefs.getString(KEY_REMINDER_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_SECOND_DELIVERY, "In attesa")}",
             "Sveglia +${config.secondWindowMinutes}: ${prefs.getString(KEY_ALARM_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_SECOND_DELIVERY, "In attesa")}",
             "Modalità sveglia: ${AlarmPreferences.mode(context).label}",
+            "Arresto rapido: ${if (Settings.canDrawOverlays(context)) "apertura su riattivazione autorizzata" else "permesso overlay assente · FERMA nella notifica"}",
+            "Motore attivo: ${prefs.getBoolean(KEY_ACTIVE_ALARM, false)}",
             "Reminder: ${if (AlarmPreferences.notificationsEnabled(context)) "ON" else "OFF"} · ${lastNotificationStatus(context)}",
             "La pubblicazione Android non certifica la visualizzazione o l'audio sul Watch."
         )

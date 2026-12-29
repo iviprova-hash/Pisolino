@@ -22,7 +22,9 @@ class PisolinoAlarmActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
     private val stopReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { stopAlarm("Interrotta da nuovo pisolino") }
+        override fun onReceive(context: Context, intent: Intent) {
+            stopAlarm(intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta da nuovo pisolino")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,8 +64,9 @@ class PisolinoAlarmActivity : Activity() {
             if (!engineAlreadyStarted) {
                 PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
             }
-            val duration = if (isTest) TEST_DURATION_MS else AlarmPreferences.durationMs(this)
-            handler.postDelayed({ stopAlarm("Arresto automatico") }, duration)
+            // The foreground engine owns the real alarm timeout. A screen-wake reopen
+            // must not restart that timeout and extend the ringing session.
+            if (isTest) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
             NapReminderScheduler.recordAlarmFailure(this, slot, error)
             stopAlarm("Errore di avvio")
@@ -117,17 +120,17 @@ class PisolinoAlarmActivity : Activity() {
         if (stopped) return
         stopped = true
         handler.removeCallbacksAndMessages(null)
-        PisolinoAlarmEngine.stop(this)
-        getSharedPreferences("nap_alarm_engine", MODE_PRIVATE).edit()
-            .putString("engine_state", reason)
-            .putString("engine_audio", "STOPPED")
-            .putString("engine_vibration", "STOPPED")
-            .putLong("engine_stopped", System.currentTimeMillis())
-            .commit()
+        PisolinoAlarmEngine.stop(this, reason)
         finish()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!stopped) renderAlarmUi(intent.getBooleanExtra(EXTRA_TEST, false))
+    }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopReceiver) }
@@ -140,6 +143,7 @@ class PisolinoAlarmActivity : Activity() {
         const val ACTION_STOP = "it.pisolino.alarm.STOP_FULLSCREEN"
         const val EXTRA_ALARM_CLAIMED = "extra_alarm_claimed"
         const val EXTRA_ENGINE_ALREADY_STARTED = "extra_alarm_engine_already_started"
+        const val EXTRA_STOP_REASON = "extra_alarm_stop_reason"
         private const val TEST_DURATION_MS = 20_000L
 
         fun launchTest(context: Context) {

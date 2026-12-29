@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application android:allowBackup="false" android:icon="@drawable/ic_pisolino" android:label="Pisolino" android:theme="@style/AppTheme">
@@ -31,6 +32,7 @@
         <service android:name=".PisolinoAlarmEngine" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".NapReminderReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapAlarmReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".NapAlarmStopReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapHistoryCleanupReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapReminderRestoreReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
