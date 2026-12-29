@@ -19,9 +19,6 @@ object SleepState {
     private const val NAP_HISTORY_LIMIT = 100
     private const val HISTORY_RETENTION_MS = 48L * 60L * 60L * 1000L
 
-    private const val NEXT_EARLY_MS = 90L * 60L * 1000L
-    private const val NEXT_LATE_MS = 120L * 60L * 1000L
-
     data class NapRecord(val start: Long, val end: Long, val duration: Long)
 
     data class Snapshot(
@@ -30,11 +27,13 @@ object SleepState {
         val lastDuration: Long,
         val history: List<NapRecord>,
         val diaperLast: Long = 0L,
-        val now: Long = System.currentTimeMillis()
+        val now: Long = System.currentTimeMillis(),
+        val firstWindowMinutes: Int = 90,
+        val secondWindowMinutes: Int = 120
     ) {
         val isRunning: Boolean get() = start != 0L
-        val nextNapEarly: Long get() = if (end == 0L) 0L else end + NEXT_EARLY_MS
-        val nextNapLate: Long get() = if (end == 0L) 0L else end + NEXT_LATE_MS
+        val nextNapEarly: Long get() = if (end == 0L) 0L else end + firstWindowMinutes * 60_000L
+        val nextNapLate: Long get() = if (end == 0L) 0L else end + secondWindowMinutes * 60_000L
         val timeSinceLastNap: Long
             get() = if (end == 0L || isRunning) 0L else (now - end).coerceAtLeast(0L)
         val elapsed: Long
@@ -53,13 +52,16 @@ object SleepState {
         val start = prefs.getLong(KEY_START, 0L)
         val end = prefs.getLong(KEY_END, 0L)
         val lastDuration = prefs.getLong(KEY_LAST, 0L)
+        val windows = NapReminderScheduler.configuredWindowMinutes(context)
         return Snapshot(
             start = start,
             end = end,
             lastDuration = lastDuration,
             history = loadHistory(prefs, end, lastDuration, now),
             diaperLast = prefs.getLong(KEY_DIAPER_LAST, 0L),
-            now = now
+            now = now,
+            firstWindowMinutes = windows.first,
+            secondWindowMinutes = windows.second
         )
     }
 
