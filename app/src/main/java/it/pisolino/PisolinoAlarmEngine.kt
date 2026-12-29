@@ -179,7 +179,10 @@ class PisolinoAlarmEngine : Service() {
         screenOnReceiverRegistered = false
     }
 
-    /** Show a compact, tappable stop panel when the display wakes and overlay access is granted. */
+    /** Show a compact, tappable stop panel when the display wakes and overlay access is granted.
+     * If overlay access is unavailable or the OS blocks the window, the ongoing notification
+     * still exposes FERMA and opens the same stop Activity when tapped.
+     */
     private fun showAlarmUiIfAllowed() {
         if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("engine_active", false)) return
         if (alarmOverlay != null || !Settings.canDrawOverlays(this)) return
