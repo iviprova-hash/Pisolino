@@ -66,8 +66,7 @@ object NapReminderScheduler {
     private data class EffectiveSettings(
         val firstWindowMinutes: Int,
         val secondWindowMinutes: Int,
-        val reminderLeadMinutes: Int,
-        val debugEnabled: Boolean
+        val reminderLeadMinutes: Int
     )
 
     fun debugSettings(context: Context): DebugSettings {
@@ -116,8 +115,7 @@ object NapReminderScheduler {
         return EffectiveSettings(
             configured.firstWindowMinutes,
             configured.secondWindowMinutes,
-            configured.reminderLeadMinutes,
-            true
+            configured.reminderLeadMinutes
         )
     }
 
@@ -570,7 +568,7 @@ object NapReminderScheduler {
         val doneKey = alarmDoneKey(slot)
         if (prefs.getBoolean(doneKey, false)) return false
 
-        // Reject stale deliveries. Never replay the +90 minute alarm after the +120 window has arrived.
+        // Reject stale deliveries. Never replay a missed earlier alarm after the later window has arrived.
         val config = effectiveSettings(context)
         val offsetMinutes = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
         val expectedAt = napEnd + offsetMinutes * 60_000L
@@ -646,7 +644,7 @@ object NapReminderScheduler {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         val config = effectiveSettings(context)
-        val settingsLine = "Finestra: +${config.firstWindowMinutes}/+${config.secondWindowMinutes} min · reminder ${config.reminderLeadMinutes} min prima · debug ${if (config.debugEnabled) "ON" else "OFF"}"
+        val settingsLine = "Finestre globali: +${config.firstWindowMinutes}/+${config.secondWindowMinutes} min · reminder ${config.reminderLeadMinutes} min prima"
         if (napEnd <= 0L) return listOf(
             "Programmazione: nessun ciclo attivo",
             settingsLine,
