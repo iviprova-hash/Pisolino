@@ -22,6 +22,14 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.os.PowerManager
 import android.provider.Settings
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
  * Keeps alarm audio/vibration alive if the full-screen Activity is covered.
@@ -35,6 +43,7 @@ class PisolinoAlarmEngine : Service() {
     private var started = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var screenOnReceiverRegistered = false
+    private var alarmOverlay: android.view.View? = null
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_ON) showAlarmUiIfAllowed()
@@ -170,19 +179,63 @@ class PisolinoAlarmEngine : Service() {
         screenOnReceiverRegistered = false
     }
 
-    /** Attempt a compact stop screen on display wake when the overlay app-op is granted. */
+    /** Show a compact, tappable stop panel when the display wakes and overlay access is granted. */
     private fun showAlarmUiIfAllowed() {
         if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("engine_active", false)) return
-        if (!Settings.canDrawOverlays(this)) return
-        val ui = Intent(this, PisolinoAlarmActivity::class.java)
-            .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
-            .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        runCatching { startActivity(ui) }.onFailure { error ->
+        if (alarmOverlay != null || !Settings.canDrawOverlays(this)) return
+        val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12, 27, 36))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(125, 226, 211))
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = "PISOLINO · SVEGLIA ATTIVA"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        panel.addView(Button(this).apply {
+            text = "FERMA"
+            textSize = 16f
+            isAllCaps = true
+            setOnClickListener {
+                PisolinoAlarmEngine.stop(this@PisolinoAlarmEngine, "Fermata dal pannello rapido")
+                sendBroadcast(Intent(PisolinoAlarmActivity.ACTION_STOP).setPackage(packageName)
+                    .putExtra(PisolinoAlarmActivity.EXTRA_STOP_REASON, "Fermata dal pannello rapido"))
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) })
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+        runCatching {
+            wm.addView(panel, params)
+            alarmOverlay = panel
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString("engine_ui", "Apertura non consentita: ${error.javaClass.simpleName}").commit()
+                .putString("engine_ui", "Pannello FERMA overlay visualizzato").commit()
+        }.onFailure { error ->
+            alarmOverlay = null
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("engine_ui", "Overlay non disponibile: ${error.javaClass.simpleName}").commit()
         }
     }
+
+    private fun removeAlarmOverlay() {
+        val view = alarmOverlay ?: return
+        runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view) }
+        alarmOverlay = null
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -229,6 +282,7 @@ class PisolinoAlarmEngine : Service() {
     private fun stopPlayback(reason: String) {
         handler.removeCallbacksAndMessages(null)
         unregisterScreenOnReceiver()
+        removeAlarmOverlay()
         releaseWakeLock()
         NapReminderScheduler.releaseAlarmClaim(this)
         runCatching { player?.stop() }
@@ -250,6 +304,7 @@ class PisolinoAlarmEngine : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         unregisterScreenOnReceiver()
+        removeAlarmOverlay()
         releaseWakeLock()
         NapReminderScheduler.releaseAlarmClaim(this)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("engine_active", false).commit()
