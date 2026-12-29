@@ -27,7 +27,7 @@ android {
 
 dependencies {
     implementation("androidx.wear:wear-ongoing:1.1.0")
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core:1.16.0")
     implementation("androidx.wear.tiles:tiles:1.6.2")
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear.protolayout:protolayout-material3:1.4.2")
