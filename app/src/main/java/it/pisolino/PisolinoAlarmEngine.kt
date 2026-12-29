@@ -297,6 +297,12 @@ class PisolinoAlarmEngine : Service() {
             .putString("engine_vibration", "STOPPED")
             .putLong("engine_stopped", System.currentTimeMillis())
             .commit()
+        // Keep the UI in sync when the service stops itself (duration limit or playback error).
+        sendBroadcast(
+            Intent(PisolinoAlarmActivity.ACTION_STOP)
+                .setPackage(packageName)
+                .putExtra(PisolinoAlarmActivity.EXTRA_STOP_REASON, reason)
+        )
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
