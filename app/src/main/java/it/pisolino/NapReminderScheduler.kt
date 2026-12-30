@@ -39,6 +39,8 @@ object NapReminderScheduler {
     private const val KEY_ACTIVE_ALARM_NAP_END = "alarm_active_nap_end"
     private const val KEY_ACTIVE_ALARM_SLOT = "alarm_active_slot"
     private const val KEY_ACTIVE_ALARM_EXPECTED_STOP = "alarm_active_expected_stop"
+    private const val KEY_ACTIVE_ALARM_STARTUP_DEADLINE = "alarm_active_startup_deadline"
+    private const val ALARM_STARTUP_TIMEOUT_MS = 20_000L
     private const val KEY_ALARM_FIRST_DEFERRED_AT = "alarm_90_deferred_at"
     private const val KEY_ALARM_SECOND_DEFERRED_AT = "alarm_120_deferred_at"
     private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
@@ -241,6 +243,7 @@ object NapReminderScheduler {
             .remove(KEY_ALARM_FIRST_DELIVERY).remove(KEY_ALARM_SECOND_DELIVERY)
             .remove(KEY_ACTIVE_ALARM_NAP_END).remove(KEY_ACTIVE_ALARM_SLOT)
             .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+            .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
             .putBoolean(KEY_ACTIVE_ALARM, false)
             .remove(KEY_ACTIVE_ALARM_STARTED)
             .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
@@ -435,8 +438,8 @@ object NapReminderScheduler {
             prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) == napEnd &&
             prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) == slot
         if (activeSameEvent) {
-            val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
-            if (expectedStop > System.currentTimeMillis()) return
+            val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
+            if (startupDeadline > System.currentTimeMillis()) return
             // The process died before the engine confirmed the start or outlived its lease.
             prefs.edit()
                 .putBoolean(KEY_ACTIVE_ALARM, false)
@@ -444,6 +447,7 @@ object NapReminderScheduler {
                 .remove(KEY_ACTIVE_ALARM_NAP_END)
                 .remove(KEY_ACTIVE_ALARM_SLOT)
                 .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+                .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
                 .putBoolean(alarmDoneKey(slot), false)
                 .commit()
         }
@@ -694,9 +698,19 @@ object NapReminderScheduler {
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
                     .remove(KEY_ACTIVE_ALARM_SLOT)
                     .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+                    .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
                     .commit()
             } else if (activeSlot == slot) {
-                return false
+                val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
+                if (startupDeadline > now) return false
+                prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
+                    .remove(KEY_ACTIVE_ALARM_STARTED)
+                    .remove(KEY_ACTIVE_ALARM_NAP_END)
+                    .remove(KEY_ACTIVE_ALARM_SLOT)
+                    .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+                    .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
+                    .putBoolean(doneKey, false)
+                    .commit()
             }
             val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
             if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
@@ -734,8 +748,12 @@ object NapReminderScheduler {
             .putLong(KEY_ACTIVE_ALARM_NAP_END, napEnd)
             .putInt(KEY_ACTIVE_ALARM_SLOT, slot)
             .putLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, now + AlarmPreferences.durationMs(context))
+            .putLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, now + ALARM_STARTUP_TIMEOUT_MS)
             .putLong(deferredAtKey, 0L)
             .commit()
+        context.getSystemService(AlarmManager::class.java)?.let { manager ->
+            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + ALARM_STARTUP_TIMEOUT_MS)
+        }
         setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
         return true
     }
@@ -746,7 +764,9 @@ object NapReminderScheduler {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) != napEnd ||
             prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) != slot) return
-        prefs.edit().putBoolean(alarmDoneKey(slot), true).commit()
+        prefs.edit().putBoolean(alarmDoneKey(slot), true)
+            .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE).commit()
+        cancelPendingAlarmEvent(context, slot)
         setAlarmDeliveryStatus(context, slot, "Motore sveglia avviato")
     }
 
@@ -761,7 +781,18 @@ object NapReminderScheduler {
             .remove(KEY_ACTIVE_ALARM_NAP_END)
             .remove(KEY_ACTIVE_ALARM_SLOT)
             .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+            .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
             .commit()
+    }
+
+    private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val operation = PendingIntent.getBroadcast(
+            context, alarmRequestCode(slot), Intent(context, NapAlarmReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        manager.cancel(operation)
+        operation.cancel()
     }
 
     @Synchronized
