@@ -352,11 +352,15 @@ object NapReminderScheduler {
     ) {
         try {
             if (canScheduleExact(context)) {
-                // Reminders are notifications, not user alarm-clock events. Keep them out
-                // of the system alarm-clock UI and use the exact idle-capable notification
-                // path. Android may defer closely spaced exact-while-idle alarms during Doze.
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                setReminderScheduleStatus(context, slot, "Reminder esatto programmato · soggetto ai limiti Doze")
+                // The two reminders can be only a few minutes apart. Android rate-limits
+                // exact-while-idle alarms per app (up to 9 minutes in Doze); use the
+                // alarm-clock priority path so one reminder cannot suppress the other.
+                val show = PendingIntent.getActivity(
+                    context, 940 + slot, Intent(context, Main::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
+                setReminderScheduleStatus(context, slot, "Reminder puntuale programmato · priorità sveglia")
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
                 setReminderScheduleStatus(context, slot, "Reminder approssimativo · permesso esatto assente")
