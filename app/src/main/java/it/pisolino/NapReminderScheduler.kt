@@ -391,19 +391,13 @@ object NapReminderScheduler {
     ) {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
         val trigger = napEnd + offsetMinutes * 60_000L
-        val now = System.currentTimeMillis()
-        if (trigger > now) {
+        if (trigger > System.currentTimeMillis()) {
             scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
-        } else if (now - trigger <= MAX_ALARM_LATENESS_MS) {
-            // Keep a just-due alarm eligible during restore. Marking it done as soon
-            // as its timestamp passed created a race: restore could run before the
-            // AlarmManager broadcast and permanently suppress the real alarm.
-            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + 1_000L)
-            setAlarmDeliveryStatus(context, slot, "Scaduta da poco · recupero in corso")
         } else {
-            // Do not replay genuinely stale alarms after a long suspension.
+            // Never replay overdue alarms on resume/restore: this caused two missed
+            // windows to fire back-to-back when the display was turned on.
             markEventDone(context, alarmDoneKey(slot))
-            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (oltre 5 minuti)")
+            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta")
         }
     }
 
