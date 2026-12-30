@@ -224,6 +224,7 @@ object NapReminderScheduler {
             setReminderScheduleStatus(context, 1, "Non programmata · notifiche OFF")
         }
         updateSchedulingSummary(context)
+        syncKeepAlive(context)
     }
 
     @Synchronized
@@ -249,6 +250,7 @@ object NapReminderScheduler {
             .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
             .putLong(KEY_ALARM_SECOND_DEFERRED_AT, 0L)
             .commit()
+        NapAlarmKeepAliveService.stop(context)
     }
 
     fun onNotificationPreferenceChanged(context: Context, enabled: Boolean) {
@@ -277,6 +279,7 @@ object NapReminderScheduler {
         runCatching {
             androidx.wear.tiles.TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java)
         }
+        syncKeepAlive(context)
     }
 
     @Synchronized
@@ -305,6 +308,7 @@ object NapReminderScheduler {
         } else {
             cancelReminderEvents(context)
         }
+        syncKeepAlive(context)
     }
 
     /** Only the early reminders have a notification channel. Alarm playback uses MediaPlayer/Vibrator. */
@@ -800,6 +804,7 @@ object NapReminderScheduler {
             .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE).commit()
         cancelPendingAlarmEvent(context, slot)
         setAlarmDeliveryStatus(context, slot, "Motore sveglia avviato")
+        syncKeepAlive(context)
     }
 
     @Synchronized
@@ -969,6 +974,39 @@ object NapReminderScheduler {
     }
     private fun markEventDone(context: Context, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).commit()
+        syncKeepAlive(context)
+    }
+
+    /** True while this nap cycle still has at least one valid reminder or alarm pending. */
+    fun hasPendingEvents(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val napEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (napEnd <= 0L) return false
+        val state = SleepState.snapshot(context)
+        if (state.isRunning || state.end != napEnd) return false
+        val config = effectiveSettings(context)
+        val now = System.currentTimeMillis()
+        for (slot in 0..1) {
+            val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+            if (!prefs.getBoolean(alarmDoneKey(slot), false)) {
+                val expected = AlarmEventPolicy.effectiveTrigger(
+                    napEnd + offset * 60_000L,
+                    prefs.getLong(alarmDeferredAtKey(slot), 0L)
+                )
+                if (expected > 0L && now - expected <= MAX_ALARM_LATENESS_MS) return true
+            }
+            if (AlarmPreferences.notificationsEnabled(context) &&
+                !prefs.getBoolean(reminderDoneKey(slot), false)) {
+                val reminderAt = napEnd + (offset - config.reminderLeadMinutes) * 60_000L
+                if (reminderAt > 0L && now - reminderAt <= MAX_ALARM_LATENESS_MS) return true
+            }
+        }
+        return false
+    }
+
+    private fun syncKeepAlive(context: Context) {
+        if (hasPendingEvents(context)) NapAlarmKeepAliveService.start(context)
+        else NapAlarmKeepAliveService.stop(context)
     }
     private fun hasNotificationPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
