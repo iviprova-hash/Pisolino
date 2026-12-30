@@ -2,7 +2,7 @@ name: Android build # Triggered for alarm screen redesign verification
 
 on:
   push:
-    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh, feature/sleep-summary-diaper-tile, feature/nap-reminder-diaper-adjustment, feature/alarm-screen-reference-design]
+    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh, feature/sleep-summary-diaper-tile, feature/nap-reminder-diaper-adjustment, feature/alarm-screen-reference-design, fix/alarm-slot-colors-and-reminder-text]
   pull_request:
     branches: [main]
   workflow_dispatch:
