@@ -799,6 +799,24 @@ object NapReminderScheduler {
             .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
             .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
             .commit()
+
+        // If the other slot was deferred behind this alarm, move it forward now
+        // rather than forcing the user to wait for the old timeout.
+        val currentNapEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (currentNapEnd > 0L && (napEnd == null || napEnd == currentNapEnd)) {
+            val otherSlot = when (slot) { 0 -> 1; 1 -> 0; else -> -1 }
+            if (otherSlot in 0..1 &&
+                !prefs.getBoolean(alarmDoneKey(otherSlot), false) &&
+                prefs.getLong(alarmDeferredAtKey(otherSlot), 0L) > 0L) {
+                val config = effectiveSettings(context)
+                val offset = if (otherSlot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+                val retryAt = System.currentTimeMillis() + 1_000L
+                prefs.edit().putLong(alarmDeferredAtKey(otherSlot), retryAt).commit()
+                context.getSystemService(AlarmManager::class.java)?.let { manager ->
+                    scheduleAlarmEvent(context, manager, currentNapEnd, offset, otherSlot, retryAt)
+                }
+            }
+        }
     }
 
     private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
