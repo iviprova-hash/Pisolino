@@ -160,34 +160,30 @@ class PisolinoAlarmActivity : Activity() {
             val scale = side / 400f
             canvas.scale(scale, scale)
 
-            // Thin circular frame, matching the reference watch screen.
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 5f
-            paint.color = grey
-            canvas.drawCircle(200f, 200f, 194f, paint)
-
+            // Compact layout designed for the 40 mm circular Wear OS display.
             paint.style = Paint.Style.FILL
             paint.color = white
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            paint.textSize = 44f
-            canvas.drawText(clockFormat.format(Date()), 200f, 40f, paint)
+            paint.textSize = 32f
+            canvas.drawText(clockFormat.format(Date()), 200f, 38f, paint)
 
+            val babySave = canvas.save()
+            canvas.translate(0f, 3f)
+            canvas.scale(0.78f, 0.78f, 196f, 82f)
             drawSleepingBaby(canvas, 196f, 82f)
+            canvas.restoreToCount(babySave)
+
             paint.color = white
             paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            paint.textSize = 30f
-            canvas.drawText("Pisolino", 200f, 126f, paint)
-
-            paint.color = grey
-            paint.strokeWidth = 2f
-            canvas.drawLine(58f, 137f, 342f, 137f, paint)
+            paint.textSize = 27f
+            canvas.drawText("Pisolino", 200f, 130f, paint)
 
             val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, 0)
             val message = if (slot == 1) {
-                "Sbrigati! La finestra di veglia sta per finire!"
+                "Sbrigati!la finestra di veglia sta per finire!"
             } else {
-                "È ora del pisolino!"
+                "E il momento del pisolino!"
             }
             drawCenteredMessage(canvas, message, if (slot == 1) 25f else 34f, 178f, 310f)
 
@@ -202,19 +198,22 @@ class PisolinoAlarmActivity : Activity() {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 5f
             canvas.drawCircle(stopCenterX, stopCenterY, stopRadius, paint)
-            drawMutedBell(canvas, stopCenterX, stopCenterY)
+            drawMutedAlarmClock(canvas, stopCenterX, stopCenterY)
 
             val vibrationEnabled = when (AlarmPreferences.mode(this@PisolinoAlarmActivity)) {
                 AlarmPreferences.Mode.VIBRATE_ONLY, AlarmPreferences.Mode.SOUND_AND_VIBRATE -> true
                 else -> false
             }
-            drawWatchVibration(canvas, 145f, 320f)
+            val vibrationSave = canvas.save()
+            canvas.scale(0.72f, 0.72f, 150f, 320f)
+            drawWatchVibration(canvas, 150f, 320f)
+            canvas.restoreToCount(vibrationSave)
             paint.style = Paint.Style.FILL
             paint.color = white
             paint.textAlign = Paint.Align.LEFT
             paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            paint.textSize = 21f
-            canvas.drawText("Vibrazione: ${if (vibrationEnabled) "ON" else "OFF"}", 173f, 328f, paint)
+            paint.textSize = 18f
+            canvas.drawText("Vibrazione: ${if (vibrationEnabled) "ON" else "OFF"}", 171f, 326f, paint)
 
             canvas.restoreToCount(save)
         }
@@ -287,23 +286,20 @@ class PisolinoAlarmActivity : Activity() {
             canvas.drawText("Z", cx + 66f, cy - 22f, paint)
         }
 
-        private fun drawMutedBell(canvas: Canvas, cx: Float, cy: Float) {
+        private fun drawMutedAlarmClock(canvas: Canvas, cx: Float, cy: Float) {
             paint.color = Color.rgb(224, 224, 226)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 4f
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            val bell = Path().apply {
-                moveTo(cx - 21f, cy + 18f)
-                cubicTo(cx - 14f, cy + 11f, cx - 13f, cy + 2f, cx - 13f, cy - 8f)
-                cubicTo(cx - 13f, cy - 29f, cx + 13f, cy - 29f, cx + 13f, cy - 8f)
-                cubicTo(cx + 13f, cy + 2f, cx + 14f, cy + 11f, cx + 21f, cy + 18f)
-                close()
-            }
-            canvas.drawPath(bell, paint)
-            canvas.drawLine(cx - 22f, cy + 19f, cx + 22f, cy + 19f, paint)
-            canvas.drawArc(cx - 6f, cy + 18f, cx + 6f, cy + 27f, 0f, 180f, false, paint)
-            canvas.drawLine(cx, cy - 32f, cx, cy - 27f, paint)
+            // Round alarm body, two bells, feet and hands, crossed out.
+            canvas.drawCircle(cx, cy + 1f, 20f, paint)
+            canvas.drawArc(cx - 27f, cy - 31f, cx - 7f, cy - 13f, 190f, 155f, false, paint)
+            canvas.drawArc(cx + 7f, cy - 31f, cx + 27f, cy - 13f, 195f, 155f, false, paint)
+            canvas.drawLine(cx - 13f, cy + 19f, cx - 19f, cy + 27f, paint)
+            canvas.drawLine(cx + 13f, cy + 19f, cx + 19f, cy + 27f, paint)
+            canvas.drawLine(cx, cy + 1f, cx, cy - 11f, paint)
+            canvas.drawLine(cx, cy + 1f, cx + 10f, cy + 7f, paint)
             canvas.drawLine(cx - 31f, cy - 31f, cx + 31f, cy + 31f, paint)
         }
 
