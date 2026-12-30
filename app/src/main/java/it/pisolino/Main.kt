@@ -534,32 +534,13 @@ class Main : Activity() {
             }
             cursor.close()
         }
-        val builtinId = AlarmPreferences.builtinToneId(this)
         val selected = AlarmPreferences.alarmUri(this)
-        val builtinNames = mapOf(1 to "Dolce", 2 to "Campanellini", 3 to "Classica soft")
-        val selectedTitle = if (builtinId > 0) builtinNames[builtinId] ?: "Suoneria Pisolino"
-            else entries.firstOrNull { it.second == selected }?.first ?: "Suoneria personalizzata"
+        val selectedTitle = entries.firstOrNull { it.second == selected }?.first ?: "Suoneria personalizzata"
         content.addView(makeText(11f, Color.rgb(181, 202, 207)).apply {
             text = "Selezionata: $selectedTitle"; setPadding(0, dp(4), 0, dp(8))
         })
-        content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Suonerie incluse in Pisolino"; gravity = Gravity.START
-            setPadding(0, dp(2), 0, dp(4))
-        })
-        builtinNames.forEach { (id, title) ->
-            content.addView(actionButton(if (builtinId == id) "✓  $title" else title) {
-                AlarmPreferences.setBuiltinTone(this, id)
-                stopPreview()
-                renderRingtoneSettings()
-            }, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(4) })
-        }
-        content.addView(makeText(11f, Color.WHITE, Typeface.BOLD).apply {
-            text = "Suonerie del dispositivo"; gravity = Gravity.START
-            setPadding(0, dp(7), 0, dp(4))
-        })
         entries.distinctBy { it.second }.forEach { (title, uri) ->
-            val isSelected = builtinId == 0 && uri == selected
-            content.addView(actionButton(if (isSelected) "✓  $title" else title) {
+            content.addView(actionButton(if (uri == selected) "✓  $title" else title) {
                 AlarmPreferences.setAlarmUri(this, uri)
                 stopPreview()
                 renderRingtoneSettings()
@@ -619,15 +600,7 @@ class Main : Activity() {
             previewPlayer = mp
             mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            val builtinTone = AlarmPreferences.builtinToneId(this)
-            if (builtinTone > 0) {
-                val toneFile = AlarmPreferences.builtinToneFile(this, builtinTone)
-                    ?: throw IllegalStateException("Impossibile preparare la suoneria Pisolino")
-                mp.setDataSource(toneFile.absolutePath)
-            } else {
-                mp.setDataSource(this, AlarmPreferences.alarmUri(this))
-            }
-            mp.isLooping = false
+            mp.setDataSource(this, AlarmPreferences.alarmUri(this))
             mp.setVolume(AlarmPreferences.volume(this), AlarmPreferences.volume(this))
             mp.setOnPreparedListener { it.start() }
             mp.setOnCompletionListener { stopPreview() }
