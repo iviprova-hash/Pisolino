@@ -352,18 +352,14 @@ object NapReminderScheduler {
     ) {
         try {
             if (canScheduleExact(context)) {
-                // A user-visible reminder must still wake the watch at its configured time.
-                // setExactAndAllowWhileIdle() is rate-limited during Doze; setAlarmClock()
-                // is the correct user-facing exact-alarm path and is not subject to that quota.
-                val show = PendingIntent.getActivity(
-                    context, 940 + slot, Intent(context, Main::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
-                setReminderScheduleStatus(context, slot, "Reminder programmato · sveglia esatta")
+                // Reminders are notifications, not user alarm-clock events. Keep them out
+                // of the system alarm-clock UI and use the exact idle-capable notification
+                // path. Android may defer closely spaced exact-while-idle alarms during Doze.
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setReminderScheduleStatus(context, slot, "Reminder esatto programmato · soggetto ai limiti Doze")
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                setReminderScheduleStatus(context, slot, "Reminder programmato · precisione approssimativa (permesso assente)")
+                setReminderScheduleStatus(context, slot, "Reminder approssimativo · permesso esatto assente")
             }
         } catch (error: SecurityException) {
             try {
