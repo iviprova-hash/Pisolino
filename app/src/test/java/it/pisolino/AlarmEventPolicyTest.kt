@@ -47,6 +47,12 @@ class AlarmEventPolicyTest {
         assertEquals(now + 1_000L, AlarmEventPolicy.nextDeferredTrigger(now, now - 60_000L))
     }
 
+    @Test fun startupRetryPolicyAllowsOnlyTwoRetries() {
+        assertEquals(1, AlarmEventPolicy.nextStartupRetryCount(0, 2))
+        assertEquals(2, AlarmEventPolicy.nextStartupRetryCount(1, 2))
+        assertEquals(null, AlarmEventPolicy.nextStartupRetryCount(2, 2))
+    }
+
     @Test fun eventIdentityIncludesNapAndSlot() {
         assertTrue(AlarmEventPolicy.isSameEvent(100L, 1, 100L, 1))
         assertFalse(AlarmEventPolicy.isSameEvent(100L, 0, 100L, 1))
