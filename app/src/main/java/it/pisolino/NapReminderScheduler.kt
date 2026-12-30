@@ -166,6 +166,7 @@ object NapReminderScheduler {
             }
         }
         updateSchedulingSummary(context)
+        syncKeepAlive(context)
     }
 
     fun canScheduleExact(context: Context): Boolean =
@@ -291,7 +292,10 @@ object NapReminderScheduler {
         cancelLegacyAlarmActivities(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val napEnd = prefs.getLong(KEY_NAP_END, 0L)
-        if (napEnd <= 0L) return
+        if (napEnd <= 0L) {
+            NapAlarmKeepAliveService.stop(context)
+            return
+        }
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) {
             cancel(context)
