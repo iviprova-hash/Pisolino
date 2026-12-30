@@ -34,6 +34,7 @@ class PisolinoAlarmEngine : Service() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
+    private var alarmSlot = 0
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -46,6 +47,7 @@ class PisolinoAlarmEngine : Service() {
         if (intent?.action != ACTION_START || started) return START_NOT_STICKY
 
         started = true
+        alarmSlot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, 0).coerceIn(0, 1)
         val test = intent.getBooleanExtra(EXTRA_TEST, false)
         val mode = AlarmPreferences.mode(this)
         val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
@@ -170,6 +172,7 @@ class PisolinoAlarmEngine : Service() {
             android.R.drawable.ic_menu_close_clear_cancel, "FERMA", stopPendingIntent
         ).build()
         val openIntent = Intent(this, PisolinoAlarmActivity::class.java)
+            .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, alarmSlot)
             .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
             .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -261,11 +264,12 @@ class PisolinoAlarmEngine : Service() {
         private const val EXTRA_TEST = "extra_engine_test"
         private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
 
-        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L) {
+        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L, slot: Int = 0) {
             val intent = Intent(context, PisolinoAlarmEngine::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TEST, test)
                 .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
+                .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, slot.coerceIn(0, 1))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
