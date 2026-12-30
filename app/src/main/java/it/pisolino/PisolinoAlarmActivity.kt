@@ -1,29 +1,50 @@
 package it.pisolino
 
 import android.app.Activity
-import android.content.Context
 import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.view.KeyEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Dedicated full-screen alarm UI; the foreground engine keeps output alive behind it. */
+/** Circular, touch-first alarm screen for small Wear OS displays. */
 class PisolinoAlarmActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
+    private var clockView: TextView? = null
+    private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val clockTick = object : Runnable {
+        override fun run() {
+            clockView?.text = clockFormat.format(Date())
+            handler.postDelayed(this, 30_000L)
+        }
+    }
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            stopAlarm(intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta da nuovo pisolino")
+            stopAlarm(intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta")
         }
     }
 
@@ -64,8 +85,6 @@ class PisolinoAlarmActivity : Activity() {
             if (!engineAlreadyStarted) {
                 PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
             }
-            // The foreground engine owns the real alarm timeout. A screen-wake reopen
-            // must not restart that timeout and extend the ringing session.
             if (isTest) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
             NapReminderScheduler.recordAlarmFailure(this, slot, error)
@@ -84,35 +103,82 @@ class PisolinoAlarmActivity : Activity() {
     }
 
     private fun renderAlarmUi(isTest: Boolean) {
+        val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        val accent = if (slot == 1) Color.rgb(245, 76, 82) else Color.rgb(40, 145, 255)
+        val mode = AlarmPreferences.mode(this)
+        val vibrationOn = mode == AlarmPreferences.Mode.VIBRATE_ONLY ||
+            mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            setBackgroundColor(0xFF081119.toInt())
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            setBackgroundColor(Color.BLACK)
         }
-        root.addView(TextView(this).apply {
-            text = if (isTest) "TEST SVEGLIA" else "È ORA DEL PISOLINO"
-            textSize = 19f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(TextView(this).apply {
-            text = if (AlarmPreferences.mode(this@PisolinoAlarmActivity) == AlarmPreferences.Mode.VIBRATE_ONLY)
-                "Vibrazione attiva" else "Sveglia in corso"
+        clockView = TextView(this).apply {
+            text = clockFormat.format(Date())
             textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        root.addView(clockView, LinearLayout.LayoutParams(-1, dp(18)))
+        handler.removeCallbacks(clockTick)
+        handler.post(clockTick)
+
+        root.addView(TextView(this).apply {
+            text = "👶  Pisolino"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(-1, dp(21)))
+
+        val divider = View(this).apply { setBackgroundColor(0xFF26343C.toInt()) }
+        root.addView(divider, LinearLayout.LayoutParams(dp(112), dp(1)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(2)
+            bottomMargin = dp(3)
+        })
+
+        root.addView(TextView(this).apply {
+            text = if (isTest) "Test sveglia" else "È ora del pisolino!"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(-1, dp(25)))
+
+        val stopButton = ImageButton(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.BLACK)
+                setStroke(dp(3), accent)
+            }
+            setImageDrawable(AlarmOffDrawable())
+            scaleType = ImageButton.ScaleType.FIT_CENTER
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            contentDescription = "Ferma la sveglia e torna a Pisolino"
+            isFocusable = true
+            setOnClickListener { stopAlarm("Fermata dall'utente") }
+        }
+        root.addView(stopButton, LinearLayout.LayoutParams(dp(88), dp(88)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(3)
+            bottomMargin = dp(4)
+        })
+
+        root.addView(TextView(this).apply {
+            text = "〰  Vibrazione: " + if (vibrationOn) "ON" else "OFF"
+            textSize = 11f
             setTextColor(0xFFB5CACE.toInt())
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(42)))
-        root.addView(Button(this).apply {
-            text = "FERMA"
-            textSize = 19f
-            isAllCaps = true
-            setOnClickListener { stopAlarm("Fermata dall'utente") }
-        }, LinearLayout.LayoutParams(-1, dp(76)).apply {
-            topMargin = dp(12)
-            bottomMargin = dp(12)
-        })
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(-1, dp(18)))
+
         setContentView(root)
     }
 
@@ -121,6 +187,12 @@ class PisolinoAlarmActivity : Activity() {
         stopped = true
         handler.removeCallbacksAndMessages(null)
         PisolinoAlarmEngine.stop(this, reason)
+        // Return to the app home (the PLAY control), not the watch face or tile.
+        startActivity(
+            Intent(this, Main::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+        )
         finish()
     }
 
@@ -133,9 +205,49 @@ class PisolinoAlarmActivity : Activity() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(stopReceiver) }
         handler.removeCallbacksAndMessages(null)
+        clockView = null
+        runCatching { unregisterReceiver(stopReceiver) }
         super.onDestroy()
+    }
+
+    private class AlarmOffDrawable : android.graphics.drawable.Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val side = minOf(b.width(), b.height()).toFloat()
+            if (side <= 0f) return
+            val save = canvas.save()
+            canvas.translate(b.centerX() - side / 2f, b.centerY() - side / 2f)
+            canvas.scale(side / 48f, side / 48f)
+            val p = Path()
+            // Alarm clock body, bells and feet.
+            canvas.drawCircle(24f, 27f, 14f, paint)
+            canvas.drawArc(RectF(5f, 2f, 20f, 16f), 205f, 130f, false, paint)
+            canvas.drawArc(RectF(28f, 2f, 43f, 16f), 205f, 130f, false, paint)
+            canvas.drawLine(15f, 41f, 11f, 46f, paint)
+            canvas.drawLine(33f, 41f, 37f, 46f, paint)
+            // Clock hands.
+            canvas.drawLine(24f, 27f, 24f, 17f, paint)
+            canvas.drawLine(24f, 27f, 32f, 31f, paint)
+            // Diagonal strike-through.
+            paint.strokeWidth = 3.2f
+            canvas.drawLine(5f, 44f, 43f, 6f, paint)
+            paint.strokeWidth = 2.0f
+            canvas.restoreToCount(save)
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Android")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     companion object {
@@ -148,9 +260,9 @@ class PisolinoAlarmActivity : Activity() {
 
         fun launchTest(context: Context) {
             context.startActivity(
-                android.content.Intent(context, PisolinoAlarmActivity::class.java)
+                Intent(context, PisolinoAlarmActivity::class.java)
                     .putExtra(EXTRA_TEST, true)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
     }
