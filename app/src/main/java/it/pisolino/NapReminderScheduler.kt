@@ -46,6 +46,8 @@ object NapReminderScheduler {
     private const val KEY_REMINDER_SECOND_DELIVERY = "reminder_120_delivery"
     private const val KEY_ALARM_FIRST_DELIVERY = "alarm_90_delivery"
     private const val KEY_ALARM_SECOND_DELIVERY = "alarm_120_delivery"
+    private const val KEY_ALARM_FIRST_RECEIVED = "alarm_90_received"
+    private const val KEY_ALARM_SECOND_RECEIVED = "alarm_120_received"
 
     private const val REMINDER_FIRST_ID = 901
     private const val REMINDER_SECOND_ID = 902
@@ -570,7 +572,11 @@ object NapReminderScheduler {
 
     /** Called only by the alarm Activity after AlarmManager has launched it. */
     fun recordAlarmReceiverReceived(context: Context, slot: Int) {
-        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Broadcast ricevuto da Android · verifica evento")
+        if (slot !in 0..1) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(alarmReceivedKey(slot), System.currentTimeMillis())
+            .commit()
+        setAlarmDeliveryStatus(context, slot, "Broadcast ricevuto da Android · verifica evento")
     }
 
     @Synchronized
@@ -679,8 +685,10 @@ object NapReminderScheduler {
             settingsLine,
             "Reminder +${config.firstWindowMinutes}: ${prefs.getString(KEY_REMINDER_FIRST_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_FIRST_DELIVERY, "In attesa")}",
             "Sveglia +${config.firstWindowMinutes}: ${prefs.getString(KEY_ALARM_FIRST_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_FIRST_DELIVERY, "In attesa")}",
+            "Ricezione sveglia 1: ${formatReceived(prefs.getLong(KEY_ALARM_FIRST_RECEIVED, 0L))}",
             "Reminder +${config.secondWindowMinutes}: ${prefs.getString(KEY_REMINDER_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_SECOND_DELIVERY, "In attesa")}",
             "Sveglia +${config.secondWindowMinutes}: ${prefs.getString(KEY_ALARM_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_SECOND_DELIVERY, "In attesa")}",
+            "Ricezione sveglia 2: ${formatReceived(prefs.getLong(KEY_ALARM_SECOND_RECEIVED, 0L))}",
             "Permesso allarmi esatti: ${if (canScheduleExact(context)) "ATTIVO" else "ASSENTE"}",
             "Modalità sveglia: ${AlarmPreferences.mode(context).label}",
             "Arresto rapido: ${if (Settings.canDrawOverlays(context)) "apertura su riattivazione autorizzata" else "permesso overlay assente · FERMA nella notifica"}",
@@ -693,6 +701,12 @@ object NapReminderScheduler {
     fun lastNotificationStatus(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_NOTIFICATION_STATUS, null) ?: "Nessun invio recente"
+
+    private fun formatReceived(timestamp: Long): String =
+        if (timestamp <= 0L) "mai" else SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+
+    private fun alarmReceivedKey(slot: Int) =
+        if (slot == 0) KEY_ALARM_FIRST_RECEIVED else KEY_ALARM_SECOND_RECEIVED
 
     private fun updateSchedulingSummary(context: Context) {
         val config = effectiveSettings(context)
