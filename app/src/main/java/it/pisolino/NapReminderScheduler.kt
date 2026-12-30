@@ -666,11 +666,6 @@ object NapReminderScheduler {
             }
             return false
         }
-            markEventDone(context, doneKey)
-            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
-            return false
-        }
-
         // Only one alarm session may own audio/vibration at a time. Recover a stale lock
         // if Android killed the service without a normal shutdown callback.
         if (prefs.getBoolean(KEY_ACTIVE_ALARM, false)) {
