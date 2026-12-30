@@ -16,7 +16,8 @@ internal object AlarmEventPolicy {
         earlyTolerance: Long = 30_000L
     ): Boolean {
         val trigger = effectiveTrigger(originalTrigger, deferredTrigger)
-        return now >= trigger - earlyTolerance && now - trigger <= maxLateness
+        val allowedEarly = if (deferredTrigger > 0L) 0L else earlyTolerance
+        return now >= trigger - allowedEarly && now - trigger <= maxLateness
     }
 
     fun nextDeferredTrigger(now: Long, expectedStop: Long): Long =
