@@ -34,7 +34,10 @@ class PisolinoAlarmEngine : Service() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
-    private var alarmSlot = 0
+    private var alarmSlot = -1
+    private var alarmNapEnd = 0L
+    private var activeStartId = 0
+    private var sessionGeneration = 0L
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -44,11 +47,25 @@ class PisolinoAlarmEngine : Service() {
             stopPlayback("Fermata dall'utente")
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START || started) return START_NOT_STICKY
+        if (intent?.action != ACTION_START) return START_NOT_STICKY
 
-        started = true
-        alarmSlot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, 0).coerceIn(0, 1)
+        val incomingSlot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        val incomingNapEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
         val test = intent.getBooleanExtra(EXTRA_TEST, false)
+        if (started && alarmSlot == incomingSlot && alarmNapEnd == incomingNapEnd) {
+            // Duplicate delivery of the same event must not restart its sound or timer.
+            return START_NOT_STICKY
+        }
+        if (started) {
+            // A newer claimed event may arrive while the previous service instance is
+            // completing. Tear down only the old local media; its claim is no longer ours.
+            cleanupPlayback(releaseClaim = false)
+        }
+        started = true
+        activeStartId = startId
+        sessionGeneration++
+        alarmSlot = incomingSlot
+        alarmNapEnd = incomingNapEnd
         val mode = AlarmPreferences.mode(this)
         val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
         val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)
@@ -85,7 +102,7 @@ class PisolinoAlarmEngine : Service() {
         } catch (error: Exception) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString("engine_state", "ERRORE ${error.javaClass.simpleName}: ${error.message ?: ""}").commit()
-            if (!test) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, error)
+            if (!test) NapReminderScheduler.recordAlarmFailure(this, alarmNapEnd, alarmSlot, error)
             stopPlayback("Errore avvio")
         }
         return START_NOT_STICKY
@@ -93,6 +110,9 @@ class PisolinoAlarmEngine : Service() {
 
     private fun startAudio(uri: Uri, volume: Float) {
         val mp = MediaPlayer()
+        val callbackGeneration = sessionGeneration
+        val callbackNapEnd = alarmNapEnd
+        val callbackSlot = alarmSlot
         player = mp
         mp.setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
@@ -103,19 +123,22 @@ class PisolinoAlarmEngine : Service() {
         mp.setVolume(volume, volume)
         mp.setDataSource(this, uri)
         mp.setOnPreparedListener {
+            if (callbackGeneration != sessionGeneration) return@setOnPreparedListener
             runCatching { it.start() }.onSuccess {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PLAYING").commit()
             }.onFailure { error ->
+                if (callbackGeneration != sessionGeneration) return@onFailure
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("engine_audio", "START_ERROR ${error.javaClass.simpleName}").commit()
-                if (alarmSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, error)
+                if (callbackSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, callbackNapEnd, callbackSlot, error)
                 stopPlayback("Errore riproduzione audio")
             }
         }
         mp.setOnErrorListener { _, what, extra ->
+            if (callbackGeneration != sessionGeneration) return@setOnErrorListener true
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString("engine_audio", "ERROR what=$what extra=$extra").commit()
-            if (alarmSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, IllegalStateException("MediaPlayer error what=$what extra=$extra"))
+            if (callbackSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, callbackNapEnd, callbackSlot, IllegalStateException("MediaPlayer error what=$what extra=$extra"))
             stopPlayback("Errore riproduzione audio")
             true
         }
@@ -218,15 +241,28 @@ class PisolinoAlarmEngine : Service() {
         return builder.build()
     }
 
-    private fun stopPlayback(reason: String) {
+    private fun cleanupPlayback(releaseClaim: Boolean) {
         handler.removeCallbacksAndMessages(null)
         releaseWakeLock()
-        NapReminderScheduler.releaseAlarmClaim(this)
+        if (releaseClaim && alarmNapEnd > 0L && alarmSlot in 0..1) {
+            NapReminderScheduler.releaseAlarmClaim(this, alarmNapEnd, alarmSlot)
+        }
         runCatching { player?.stop() }
         runCatching { player?.release() }
         player = null
         runCatching { vibrator?.cancel() }
         vibrator = null
+    }
+
+    private fun stopPlayback(reason: String) {
+        if (!started) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        cleanupPlayback(releaseClaim = true)
+        started = false
+        sessionGeneration++
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("engine_active", false)
             .putString("engine_state", reason)
@@ -234,25 +270,19 @@ class PisolinoAlarmEngine : Service() {
             .putString("engine_vibration", "STOPPED")
             .putLong("engine_stopped", System.currentTimeMillis())
             .commit()
-        // Keep the UI in sync when the service stops itself (duration limit or playback error).
         sendBroadcast(
             Intent(PisolinoAlarmActivity.ACTION_STOP)
                 .setPackage(packageName)
                 .putExtra(PisolinoAlarmActivity.EXTRA_STOP_REASON, reason)
         )
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfResult(activeStartId)
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        releaseWakeLock()
-        NapReminderScheduler.releaseAlarmClaim(this)
+        cleanupPlayback(releaseClaim = true)
+        started = false
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("engine_active", false).commit()
-        runCatching { player?.release() }
-        runCatching { vibrator?.cancel() }
-        player = null
-        vibrator = null
         super.onDestroy()
     }
 
@@ -267,12 +297,13 @@ class PisolinoAlarmEngine : Service() {
         private const val EXTRA_TEST = "extra_engine_test"
         private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
 
-        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L, slot: Int = 0) {
+        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L, slot: Int = 0, napEnd: Long = 0L) {
             val intent = Intent(context, PisolinoAlarmEngine::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TEST, test)
                 .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
                 .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, slot.coerceIn(0, 1))
+                .putExtra(NapReminderScheduler.EXTRA_NAP_END, napEnd)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
@@ -285,7 +316,8 @@ class PisolinoAlarmEngine : Service() {
                 .putString("engine_vibration", "STOPPED")
                 .putLong("engine_stopped", System.currentTimeMillis())
                 .commit()
-            NapReminderScheduler.releaseAlarmClaim(context)
+            // The live service releases only the claim it owns in onDestroy().
+            // Do not clear a newer alarm's claim from a stale stop request.
             context.stopService(Intent(context, PisolinoAlarmEngine::class.java))
         }
 
