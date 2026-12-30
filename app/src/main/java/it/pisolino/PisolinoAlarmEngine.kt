@@ -84,6 +84,9 @@ class PisolinoAlarmEngine : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            if (!test && alarmNapEnd > 0L && alarmSlot in 0..1) {
+                NapReminderScheduler.markAlarmStarted(this, alarmNapEnd, alarmSlot)
+            }
             acquireWakeLock(duration)
 
             val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
