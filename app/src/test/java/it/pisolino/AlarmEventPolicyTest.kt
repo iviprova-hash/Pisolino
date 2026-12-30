@@ -33,7 +33,7 @@ class AlarmEventPolicyTest {
     @Test fun deferredAlarmCannotFireBeforeItsDeferredDeadline() {
         val original = 10_000_000L
         val deferred = original + 20L * 60L * 1000L
-        assertFalse(AlarmEventPolicy.isDueWithinWindow(deferred - 30_001L, original, deferred, fiveMinutes))
+        assertFalse(AlarmEventPolicy.isDueWithinWindow(deferred - 1L, original, deferred, fiveMinutes))
     }
 
     @Test fun deferredDeadlineIsAfterExpectedFirstAlarmStop() {
