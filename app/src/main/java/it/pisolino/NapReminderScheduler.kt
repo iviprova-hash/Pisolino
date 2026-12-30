@@ -364,8 +364,9 @@ object NapReminderScheduler {
         context: Context, manager: AlarmManager, napEnd: Long,
         offsetMinutes: Int, slot: Int, triggerOverride: Long? = null
     ) {
-        val triggerAt = maxOf(triggerOverride ?: (napEnd + offsetMinutes * 60_000L),
-            System.currentTimeMillis() + 1_000L)
+        // Keep overdue-but-recoverable events due immediately. Clamping them to now+1s
+        // on every onResume() would continuously postpone delivery while the app is opened.
+        val triggerAt = triggerOverride ?: (napEnd + offsetMinutes * 60_000L)
         // AlarmManager wakes the device and delivers a broadcast first. The receiver
         // starts the foreground audio engine independently of Activity visibility.
         val operationIntent = Intent(context, NapAlarmReceiver::class.java)
@@ -424,9 +425,9 @@ object NapReminderScheduler {
         when {
             trigger > now -> scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
             now - trigger <= MAX_ALARM_LATENESS_MS -> {
-                // Do not mark an event consumed while its AlarmManager broadcast may still
-                // be queued. Re-arm once; the claim gate prevents duplicate playback.
-                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + 1_000L)
+                // Keep the original deadline. AlarmManager dispatches a past-due alarm
+                // promptly; moving it to now+1s on every foreground restore can starve it.
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
                 setAlarmDeliveryStatus(context, slot, "Ripristino sveglia in ritardo · nuovo tentativo")
             }
             else -> {
