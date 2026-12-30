@@ -713,7 +713,7 @@ object NapReminderScheduler {
             val activeSince = prefs.getLong(KEY_ACTIVE_ALARM_STARTED, 0L)
             val activeNapEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
             val activeSlot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
-            if (!AlarmEventPolicy.isSameEvent(activeNapEnd, activeSlot, napEnd, activeSlot) || activeSlot !in 0..1) {
+            if (activeNapEnd != napEnd || activeSlot !in 0..1) {
                 prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
                     .remove(KEY_ACTIVE_ALARM_STARTED)
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
@@ -724,14 +724,25 @@ object NapReminderScheduler {
             } else if (activeSlot == slot) {
                 val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
                 if (startupDeadline > now) return false
+                val retryKey = if (slot == 0) KEY_ALARM_FIRST_RETRIES else KEY_ALARM_SECOND_RETRIES
+                val nextRetry = AlarmEventPolicy.nextStartupRetryCount(
+                    prefs.getInt(retryKey, 0), 2
+                )
                 prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
                     .remove(KEY_ACTIVE_ALARM_STARTED)
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
                     .remove(KEY_ACTIVE_ALARM_SLOT)
                     .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
                     .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
-                    .putBoolean(doneKey, false)
+                    .putBoolean(doneKey, nextRetry == null)
+                    .apply {
+                        if (nextRetry != null) putInt(retryKey, nextRetry)
+                    }
                     .commit()
+                if (nextRetry == null) {
+                    setAlarmDeliveryStatus(context, slot, "Avvio motore non riuscito · tentativi esauriti")
+                    return false
+                }
             }
             val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
             if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
