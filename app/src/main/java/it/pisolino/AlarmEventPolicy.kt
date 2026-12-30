@@ -23,6 +23,11 @@ internal object AlarmEventPolicy {
     fun nextDeferredTrigger(now: Long, expectedStop: Long): Long =
         maxOf(now + 1_000L, expectedStop + 2_000L)
 
+    fun nextStartupRetryCount(currentRetries: Int, maxRetries: Int): Int? {
+        val next = currentRetries + 1
+        return if (next <= maxRetries) next else null
+    }
+
     fun isSameEvent(
         activeNapEnd: Long,
         activeSlot: Int,
