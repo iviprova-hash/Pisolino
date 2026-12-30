@@ -27,6 +27,7 @@ import android.os.VibratorManager
 import android.os.VibrationEffect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -76,6 +77,32 @@ class Main : Activity() {
         if (prefs.getBoolean("requested", false)) return
         prefs.edit().putBoolean("requested", true).commit()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATIONS) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            NapReminderScheduler.restore(this)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Reminder disattivati")
+            .setMessage("Senza il permesso notifiche Android blocca i due reminder. Le sveglie sonore restano indipendenti. Puoi riattivare i reminder dalle impostazioni dell'app.")
+            .setPositiveButton("Apri impostazioni") { _, _ ->
+                val appSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                runCatching { startActivity(appSettings) }.onFailure {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName")))
+                }
+            }
+            .setNegativeButton("Non ora", null)
+            .show()
     }
 
     override fun onBackPressed() {
