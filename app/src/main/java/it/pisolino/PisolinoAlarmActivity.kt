@@ -27,6 +27,7 @@ class PisolinoAlarmActivity : Activity() {
     private var stopped = false
     private var alarmView: AlarmScreenView? = null
     private var isTestScreen = false
+    private var alarmSlot = 0
 
     private val clockTick = object : Runnable {
         override fun run() {
@@ -62,6 +63,7 @@ class PisolinoAlarmActivity : Activity() {
         isTestScreen = intent.getBooleanExtra(EXTRA_TEST, false)
         val napEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
         val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        if (slot in 0..1) alarmSlot = slot
         val alreadyClaimed = intent.getBooleanExtra(EXTRA_ALARM_CLAIMED, false)
         if (!isTestScreen && !alreadyClaimed && !NapReminderScheduler.claimAlarm(this, napEnd, slot)) {
             finish()
@@ -72,7 +74,7 @@ class PisolinoAlarmActivity : Activity() {
             .putString("engine_state", if (isTestScreen) "Test Activity avviato" else "Sveglia Activity avviata")
             .putString("engine_mode", AlarmPreferences.mode(this).label)
             .putLong("engine_started", System.currentTimeMillis()).commit()
-        renderAlarmUi(isTestScreen)
+        renderAlarmUi(isTestScreen, alarmSlot)
         handler.post(clockTick)
         try {
             val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
@@ -98,14 +100,16 @@ class PisolinoAlarmActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun renderAlarmUi(isTest: Boolean) {
+    private fun renderAlarmUi(isTest: Boolean, slot: Int) {
         isTestScreen = isTest
+        alarmSlot = slot.coerceIn(0, 1)
         if (alarmView == null) {
-            alarmView = AlarmScreenView(this) {
+            alarmView = AlarmScreenView(this, alarmSlot) {
                 stopAlarm("Fermata dall'utente")
             }
             setContentView(alarmView)
         } else {
+            alarmView?.updateSlot(alarmSlot)
             alarmView?.invalidate()
         }
     }
@@ -121,7 +125,9 @@ class PisolinoAlarmActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!stopped) renderAlarmUi(intent.getBooleanExtra(EXTRA_TEST, false))
+        val incomingSlot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        if (incomingSlot in 0..1) alarmSlot = incomingSlot
+        if (!stopped) renderAlarmUi(intent.getBooleanExtra(EXTRA_TEST, false), alarmSlot)
     }
 
     override fun onDestroy() {
@@ -133,8 +139,14 @@ class PisolinoAlarmActivity : Activity() {
 
     private inner class AlarmScreenView(
         context: Context,
+        initialSlot: Int,
         private val onStop: () -> Unit
     ) : View(context) {
+        private var slot: Int = initialSlot.coerceIn(0, 1)
+
+        fun updateSlot(value: Int) {
+            if (value in 0..1) slot = value
+        }
         private val white = Color.rgb(248, 248, 250)
         private val blue = Color.rgb(38, 145, 255)
         private val red = Color.rgb(239, 62, 70)
@@ -168,26 +180,15 @@ class PisolinoAlarmActivity : Activity() {
             paint.textSize = 32f
             canvas.drawText(clockFormat.format(Date()), 200f, 38f, paint)
 
+            val ringColor = if (slot == 1) red else blue
             val babySave = canvas.save()
             canvas.translate(0f, 3f)
             canvas.scale(0.78f, 0.78f, 196f, 82f)
-            drawSleepingBaby(canvas, 196f, 82f)
+            drawSleepingBaby(canvas, 196f, 82f, ringColor)
             canvas.restoreToCount(babySave)
 
-            paint.color = white
-            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            paint.textSize = 27f
-            canvas.drawText("Pisolino", 200f, 130f, paint)
+            drawSleepTitle(canvas, ringColor)
 
-            val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, 0)
-            val message = if (slot == 1) {
-                "Sbrigati!la finestra di veglia sta per finire!"
-            } else {
-                "E il momento del pisolino!"
-            }
-            drawCenteredMessage(canvas, message, if (slot == 1) 25f else 34f, 178f, 310f)
-
-            val ringColor = if (slot == 1) red else blue
             stopCenterX = 200f
             stopCenterY = 242f
             stopRadius = 53f
@@ -242,7 +243,29 @@ class PisolinoAlarmActivity : Activity() {
             }
         }
 
-        private fun drawSleepingBaby(canvas: Canvas, cx: Float, cy: Float) {
+        private fun drawSleepTitle(canvas: Canvas, accentColor: Int) {
+            paint.style = Paint.Style.FILL
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            paint.textSize = 27f
+            paint.textAlign = Paint.Align.LEFT
+            val leftText = "zZz "
+            val title = "Pisolino"
+            val rightText = " zZz"
+            val leftWidth = paint.measureText(leftText)
+            val titleWidth = paint.measureText(title)
+            val rightWidth = paint.measureText(rightText)
+            var x = 200f - (leftWidth + titleWidth + rightWidth) / 2f
+            paint.color = accentColor
+            canvas.drawText(leftText, x, 130f, paint)
+            x += leftWidth
+            paint.color = white
+            canvas.drawText(title, x, 130f, paint)
+            x += titleWidth
+            paint.color = accentColor
+            canvas.drawText(rightText, x, 130f, paint)
+        }
+
+        private fun drawSleepingBaby(canvas: Canvas, cx: Float, cy: Float, accentColor: Int) {
             paint.color = white
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2.2f
@@ -274,7 +297,7 @@ class PisolinoAlarmActivity : Activity() {
             canvas.drawLine(cx - 2f, cy + 14f, cx + 2f, cy + 14f, paint)
 
             // Blue sleep marks.
-            paint.color = blue
+            paint.color = accentColor
             paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paint.style = Paint.Style.FILL
