@@ -479,7 +479,7 @@ object NapReminderScheduler {
         }
     }
 
-    private fun reminderRequestCode(slot: Int)    private fun reminderRequestCode(slot: Int) = if (slot == 0) REMINDER_FIRST_ID else REMINDER_SECOND_ID
+    private fun reminderRequestCode(slot: Int) = if (slot == 0) REMINDER_FIRST_ID else REMINDER_SECOND_ID
     private fun alarmRequestCode(slot: Int) = if (slot == 0) ALARM_FIRST_REQUEST else ALARM_SECOND_REQUEST
     private fun reminderDoneKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_DONE else KEY_REMINDER_SECOND_DONE
     private fun alarmDoneKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_DONE else KEY_ALARM_SECOND_DONE
