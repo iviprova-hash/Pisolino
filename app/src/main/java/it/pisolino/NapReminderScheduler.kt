@@ -188,6 +188,8 @@ object NapReminderScheduler {
             .putBoolean(KEY_ALARM_SECOND_DONE, false)
             .putInt(KEY_ALARM_FIRST_RETRIES, 0)
             .putInt(KEY_ALARM_SECOND_RETRIES, 0)
+            .putLong(KEY_ALARM_FIRST_RECEIVED, 0L)
+            .putLong(KEY_ALARM_SECOND_RECEIVED, 0L)
             .putString(KEY_REMINDER_FIRST_SCHEDULE, "In programmazione")
             .putString(KEY_REMINDER_SECOND_SCHEDULE, "In programmazione")
             .putString(KEY_ALARM_FIRST_SCHEDULE, "In programmazione")
@@ -588,7 +590,7 @@ object NapReminderScheduler {
         }
     }
 
-    /** Called only by the alarm Activity after AlarmManager has launched it. */
+    /** Records entry into NapAlarmReceiver immediately after AlarmManager dispatch. */
     fun recordAlarmReceiverReceived(context: Context, slot: Int) {
         if (slot !in 0..1) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
