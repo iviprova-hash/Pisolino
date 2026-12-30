@@ -427,7 +427,7 @@ object NapReminderScheduler {
         val now = System.currentTimeMillis()
         val deferredAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(alarmDeferredAtKey(slot), 0L)
-        val effectiveTrigger = if (deferredAt > 0L) deferredAt else trigger
+        val effectiveTrigger = AlarmEventPolicy.effectiveTrigger(trigger, deferredAt)
         when {
             effectiveTrigger > now -> {
                 scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
@@ -648,15 +648,20 @@ object NapReminderScheduler {
         val offsetMinutes = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
         val expectedAt = napEnd + offsetMinutes * 60_000L
         val now = System.currentTimeMillis()
-        if (now < expectedAt - 30_000L) {
-            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · arrivata in anticipo")
-            return false
-        }
         val deferredAtKey = alarmDeferredAtKey(slot)
         val deferredAt = prefs.getLong(deferredAtKey, 0L)
-        val isValidDeferredDelivery = deferredAt > 0L &&
-            now >= deferredAt - 2_000L && now - deferredAt <= MAX_ALARM_LATENESS_MS
-        if (now - expectedAt > MAX_ALARM_LATENESS_MS && !isValidDeferredDelivery) {
+        if (!AlarmEventPolicy.isDueWithinWindow(
+                now, expectedAt, deferredAt, MAX_ALARM_LATENESS_MS
+            )) {
+            setAlarmDeliveryStatus(context, slot,
+                if (now < AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt) - 30_000L)
+                    "Ricevuta ma ignorata · arrivata in anticipo"
+                else "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
+            if (now - AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt) > MAX_ALARM_LATENESS_MS) {
+                markEventDone(context, doneKey)
+            }
+            return false
+        }
             markEventDone(context, doneKey)
             setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
             return false
@@ -683,7 +688,7 @@ object NapReminderScheduler {
                 activeSince > 0L && now <= expectedStop + 10_000L) {
                 // Never discard slot 2 just because slot 1 is finishing. Defer it until
                 // the first engine's configured timeout, then let it claim the alarm.
-                val retryAt = maxOf(now + 1_000L, expectedStop + 2_000L)
+                val retryAt = AlarmEventPolicy.nextDeferredTrigger(now, expectedStop)
                 val manager = context.getSystemService(AlarmManager::class.java)
                 if (manager != null) {
                     scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, retryAt)
