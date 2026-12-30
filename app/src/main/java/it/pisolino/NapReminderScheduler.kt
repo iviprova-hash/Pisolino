@@ -391,11 +391,17 @@ object NapReminderScheduler {
     ) {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
         val trigger = napEnd + offsetMinutes * 60_000L
-        if (trigger > System.currentTimeMillis()) {
+        val now = System.currentTimeMillis()
+        if (trigger > now) {
             scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
+        } else if (now - trigger <= MAX_ALARM_LATENESS_MS) {
+            // Wear OS can delay delivery while the watch is idle. If Main resumes
+            // before AlarmManager delivers the broadcast, do not mark the event lost:
+            // re-arm it immediately so NapAlarmReceiver can claim and start the engine.
+            setAlarmScheduleStatus(context, slot, "Recupero sveglia in ritardo")
+            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + 1_000L)
         } else {
-            // Never replay overdue alarms on resume/restore: this caused two missed
-            // windows to fire back-to-back when the display was turned on.
+            // Keep the 5-minute limit: do not replay a very old alarm alongside a later one.
             markEventDone(context, alarmDoneKey(slot))
             setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta")
         }
