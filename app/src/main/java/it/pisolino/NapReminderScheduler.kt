@@ -753,12 +753,17 @@ object NapReminderScheduler {
         val retries = prefs.getInt(retryKey, 0) + 1
         releaseAlarmClaim(context, napEnd, slot)
         if (retries <= 2) {
-            prefs.edit().putInt(retryKey, retries).putBoolean(alarmDoneKey(slot), false).commit()
+            val retryAt = System.currentTimeMillis() + 15_000L
+            prefs.edit()
+                .putInt(retryKey, retries)
+                .putBoolean(alarmDoneKey(slot), false)
+                .putLong(alarmDeferredAtKey(slot), retryAt)
+                .commit()
             val config = effectiveSettings(context)
             val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
             val manager = context.getSystemService(AlarmManager::class.java)
             if (manager != null) {
-                scheduleAlarmEvent(context, manager, napEnd, offset, slot, System.currentTimeMillis() + 15_000L)
+                scheduleAlarmEvent(context, manager, napEnd, offset, slot, retryAt)
                 setAlarmDeliveryStatus(context, slot,
                     "Errore ${error.javaClass.simpleName} · nuovo tentativo $retries/2 tra 15 s")
                 return
