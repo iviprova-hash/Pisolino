@@ -5,22 +5,36 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Dedicated full-screen alarm UI; the foreground engine keeps output alive behind it. */
 class PisolinoAlarmActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var stopped = false
+    private var alarmView: AlarmScreenView? = null
+    private var isTestScreen = false
+
+    private val clockTick = object : Runnable {
+        override fun run() {
+            alarmView?.invalidate()
+            handler.postDelayed(this, 1_000L)
+        }
+    }
+
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             stopAlarm(intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta da nuovo pisolino")
@@ -45,28 +59,29 @@ class PisolinoAlarmActivity : Activity() {
         window.decorView.isFocusableInTouchMode = true
         window.decorView.requestFocus()
 
-        val isTest = intent.getBooleanExtra(EXTRA_TEST, false)
+        isTestScreen = intent.getBooleanExtra(EXTRA_TEST, false)
         val napEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
         val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
         val alreadyClaimed = intent.getBooleanExtra(EXTRA_ALARM_CLAIMED, false)
-        if (!isTest && !alreadyClaimed && !NapReminderScheduler.claimAlarm(this, napEnd, slot)) {
+        if (!isTestScreen && !alreadyClaimed && !NapReminderScheduler.claimAlarm(this, napEnd, slot)) {
             finish()
             return
         }
 
         getSharedPreferences("nap_alarm_engine", MODE_PRIVATE).edit()
-            .putString("engine_state", if (isTest) "Test Activity avviato" else "Sveglia Activity avviata")
+            .putString("engine_state", if (isTestScreen) "Test Activity avviato" else "Sveglia Activity avviata")
             .putString("engine_mode", AlarmPreferences.mode(this).label)
             .putLong("engine_started", System.currentTimeMillis()).commit()
-        renderAlarmUi(isTest)
+        renderAlarmUi(isTestScreen)
+        handler.post(clockTick)
         try {
             val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
             if (!engineAlreadyStarted) {
-                PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
+                PisolinoAlarmEngine.start(this, test = isTestScreen, durationOverrideMs = if (isTestScreen) TEST_DURATION_MS else 0L)
             }
             // The foreground engine owns the real alarm timeout. A screen-wake reopen
             // must not restart that timeout and extend the ringing session.
-            if (isTest) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
+            if (isTestScreen) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
             NapReminderScheduler.recordAlarmFailure(this, slot, error)
             stopAlarm("Errore di avvio")
@@ -84,36 +99,15 @@ class PisolinoAlarmActivity : Activity() {
     }
 
     private fun renderAlarmUi(isTest: Boolean) {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            setBackgroundColor(0xFF081119.toInt())
+        isTestScreen = isTest
+        if (alarmView == null) {
+            alarmView = AlarmScreenView(this) {
+                stopAlarm("Fermata dall'utente")
+            }
+            setContentView(alarmView)
+        } else {
+            alarmView?.invalidate()
         }
-        root.addView(TextView(this).apply {
-            text = if (isTest) "TEST SVEGLIA" else "È ORA DEL PISOLINO"
-            textSize = 19f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(TextView(this).apply {
-            text = if (AlarmPreferences.mode(this@PisolinoAlarmActivity) == AlarmPreferences.Mode.VIBRATE_ONLY)
-                "Vibrazione attiva" else "Sveglia in corso"
-            textSize = 13f
-            setTextColor(0xFFB5CACE.toInt())
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(42)))
-        root.addView(Button(this).apply {
-            text = "FERMA"
-            textSize = 19f
-            isAllCaps = true
-            setOnClickListener { stopAlarm("Fermata dall'utente") }
-        }, LinearLayout.LayoutParams(-1, dp(76)).apply {
-            topMargin = dp(12)
-            bottomMargin = dp(12)
-        })
-        setContentView(root)
     }
 
     private fun stopAlarm(reason: String) {
@@ -124,8 +118,6 @@ class PisolinoAlarmActivity : Activity() {
         finish()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -135,7 +127,230 @@ class PisolinoAlarmActivity : Activity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopReceiver) }
         handler.removeCallbacksAndMessages(null)
+        alarmView = null
         super.onDestroy()
+    }
+
+    private inner class AlarmScreenView(
+        context: Context,
+        private val onStop: () -> Unit
+    ) : View(context) {
+        private val white = Color.rgb(248, 248, 250)
+        private val blue = Color.rgb(38, 145, 255)
+        private val red = Color.rgb(239, 62, 70)
+        private val grey = Color.rgb(55, 55, 58)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        private var stopCenterX = 200f
+        private var stopCenterY = 242f
+        private var stopRadius = 53f
+
+        init {
+            setBackgroundColor(Color.BLACK)
+            isClickable = true
+            contentDescription = "Sveglia Pisolino. Tocca il pulsante centrale per fermare."
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val side = minOf(width, height).toFloat()
+            if (side <= 0f) return
+            val save = canvas.save()
+            canvas.translate((width - side) / 2f, (height - side) / 2f)
+            val scale = side / 400f
+            canvas.scale(scale, scale)
+
+            // Thin circular frame, matching the reference watch screen.
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 5f
+            paint.color = grey
+            canvas.drawCircle(200f, 200f, 194f, paint)
+
+            paint.style = Paint.Style.FILL
+            paint.color = white
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            paint.textSize = 44f
+            canvas.drawText(clockFormat.format(Date()), 200f, 40f, paint)
+
+            drawSleepingBaby(canvas, 196f, 82f)
+            paint.color = white
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            paint.textSize = 30f
+            canvas.drawText("Pisolino", 200f, 126f, paint)
+
+            paint.color = grey
+            paint.strokeWidth = 2f
+            canvas.drawLine(58f, 137f, 342f, 137f, paint)
+
+            val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, 0)
+            val message = if (slot == 1) {
+                "Sbrigati! La finestra di veglia sta per finire!"
+            } else {
+                "È ora del pisolino!"
+            }
+            drawCenteredMessage(canvas, message, if (slot == 1) 25f else 34f, 178f, 310f)
+
+            val ringColor = if (slot == 1) red else blue
+            stopCenterX = 200f
+            stopCenterY = 242f
+            stopRadius = 53f
+            paint.color = Color.rgb(24, 24, 26)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(stopCenterX, stopCenterY, stopRadius - 2f, paint)
+            paint.color = ringColor
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 5f
+            canvas.drawCircle(stopCenterX, stopCenterY, stopRadius, paint)
+            drawMutedBell(canvas, stopCenterX, stopCenterY)
+
+            val vibrationEnabled = when (AlarmPreferences.mode(this@PisolinoAlarmActivity)) {
+                AlarmPreferences.Mode.VIBRATE_ONLY, AlarmPreferences.Mode.SOUND_AND_VIBRATE -> true
+                else -> false
+            }
+            drawWatchVibration(canvas, 145f, 320f)
+            paint.style = Paint.Style.FILL
+            paint.color = white
+            paint.textAlign = Paint.Align.LEFT
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            paint.textSize = 21f
+            canvas.drawText("Vibrazione: ${if (vibrationEnabled) "ON" else "OFF"}", 173f, 328f, paint)
+
+            canvas.restoreToCount(save)
+        }
+
+        private fun drawCenteredMessage(canvas: Canvas, message: String, textSize: Float, centerY: Float, maxWidth: Float) {
+            paint.color = white
+            paint.style = Paint.Style.FILL
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            paint.textSize = textSize
+            val words = message.split(" ")
+            val lines = mutableListOf<String>()
+            var line = ""
+            for (word in words) {
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (line.isNotEmpty() && paint.measureText(candidate) > maxWidth) {
+                    lines.add(line)
+                    line = word
+                } else line = candidate
+            }
+            if (line.isNotEmpty()) lines.add(line)
+            val lineHeight = textSize * 1.12f
+            val firstBaseline = centerY - (lines.size - 1) * lineHeight / 2f
+            lines.forEachIndexed { index, value ->
+                canvas.drawText(value, 200f, firstBaseline + index * lineHeight, paint)
+            }
+        }
+
+        private fun drawSleepingBaby(canvas: Canvas, cx: Float, cy: Float) {
+            paint.color = white
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.2f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+
+            // Head outline, ears and small curl.
+            val head = Path().apply {
+                moveTo(cx - 27f, cy + 2f)
+                cubicTo(cx - 25f, cy - 19f, cx - 13f, cy - 29f, cx, cy - 29f)
+                cubicTo(cx + 16f, cy - 29f, cx + 27f, cy - 17f, cx + 27f, cy + 2f)
+                cubicTo(cx + 28f, cy + 19f, cx + 15f, cy + 27f, cx, cy + 27f)
+                cubicTo(cx - 16f, cy + 27f, cx - 28f, cy + 18f, cx - 27f, cy + 2f)
+                close()
+            }
+            canvas.drawPath(head, paint)
+            canvas.drawCircle(cx - 27f, cy + 1f, 5f, paint)
+            canvas.drawCircle(cx + 27f, cy + 1f, 5f, paint)
+            val curl = Path().apply {
+                moveTo(cx - 2f, cy - 27f)
+                cubicTo(cx - 9f, cy - 37f, cx + 6f, cy - 39f, cx + 5f, cy - 30f)
+                cubicTo(cx + 4f, cy - 25f, cx - 3f, cy - 24f, cx - 4f, cy - 29f)
+            }
+            canvas.drawPath(curl, paint)
+
+            // Closed eyes and tiny mouth.
+            canvas.drawArc(cx - 18f, cy - 5f, cx - 8f, cy + 4f, 5f, 170f, false, paint)
+            canvas.drawArc(cx + 8f, cy - 5f, cx + 18f, cy + 4f, 5f, 170f, false, paint)
+            canvas.drawLine(cx - 2f, cy + 14f, cx + 2f, cy + 14f, paint)
+
+            // Blue sleep marks.
+            paint.color = blue
+            paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            paint.textAlign = Paint.Align.CENTER
+            paint.style = Paint.Style.FILL
+            paint.textSize = 18f
+            canvas.drawText("z", cx + 43f, cy - 2f, paint)
+            paint.textSize = 22f
+            canvas.drawText("z", cx + 54f, cy - 12f, paint)
+            paint.textSize = 26f
+            canvas.drawText("Z", cx + 66f, cy - 22f, paint)
+        }
+
+        private fun drawMutedBell(canvas: Canvas, cx: Float, cy: Float) {
+            paint.color = Color.rgb(224, 224, 226)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 4f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            val bell = Path().apply {
+                moveTo(cx - 21f, cy + 18f)
+                cubicTo(cx - 14f, cy + 11f, cx - 13f, cy + 2f, cx - 13f, cy - 8f)
+                cubicTo(cx - 13f, cy - 29f, cx + 13f, cy - 29f, cx + 13f, cy - 8f)
+                cubicTo(cx + 13f, cy + 2f, cx + 14f, cy + 11f, cx + 21f, cy + 18f)
+                close()
+            }
+            canvas.drawPath(bell, paint)
+            canvas.drawLine(cx - 22f, cy + 19f, cx + 22f, cy + 19f, paint)
+            canvas.drawArc(cx - 6f, cy + 18f, cx + 6f, cy + 27f, 0f, 180f, false, paint)
+            canvas.drawLine(cx, cy - 32f, cx, cy - 27f, paint)
+            canvas.drawLine(cx - 31f, cy - 31f, cx + 31f, cy + 31f, paint)
+        }
+
+        private fun drawWatchVibration(canvas: Canvas, cx: Float, cy: Float) {
+            paint.color = white
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            canvas.drawRoundRect(cx - 7f, cy - 15f, cx + 7f, cy + 15f, 3f, 3f, paint)
+            canvas.drawRoundRect(cx - 5f, cy - 19f, cx + 5f, cy - 15f, 1f, 1f, paint)
+            canvas.drawRoundRect(cx - 5f, cy + 15f, cx + 5f, cy + 19f, 1f, 1f, paint)
+            val left = Path().apply {
+                moveTo(cx - 13f, cy - 13f)
+                cubicTo(cx - 21f, cy - 7f, cx - 21f, cy + 7f, cx - 13f, cy + 13f)
+            }
+            val right = Path().apply {
+                moveTo(cx + 13f, cy - 13f)
+                cubicTo(cx + 21f, cy - 7f, cx + 21f, cy + 7f, cx + 13f, cy + 13f)
+            }
+            canvas.drawPath(left, paint)
+            canvas.drawPath(right, paint)
+        }
+
+        override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+            if (event.action == android.view.MotionEvent.ACTION_UP) {
+                val side = minOf(width, height).toFloat()
+                val scale = side / 400f
+                val left = (width - side) / 2f
+                val top = (height - side) / 2f
+                val x = (event.x - left) / scale
+                val y = (event.y - top) / scale
+                val dx = x - stopCenterX
+                val dy = y - stopCenterY
+                if (dx * dx + dy * dy <= (stopRadius + 14f) * (stopRadius + 14f)) {
+                    onStop()
+                    performClick()
+                    return true
+                }
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
     }
 
     companion object {
