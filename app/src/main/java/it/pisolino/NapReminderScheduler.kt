@@ -749,7 +749,6 @@ object NapReminderScheduler {
     }
 
     @Synchronized
-    @Synchronized
     fun markAlarmStarted(context: Context, napEnd: Long, slot: Int) {
         if (slot !in 0..1) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
