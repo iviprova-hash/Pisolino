@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -159,7 +160,7 @@ class PisolinoAlarmActivity : Activity() {
                 setStroke(dp(3), accent)
             }
             setImageDrawable(AlarmOffDrawable())
-            scaleType = ImageButton.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(22), dp(22), dp(22), dp(22))
             contentDescription = "Ferma la sveglia e torna a Pisolino"
             isFocusable = true
