@@ -87,9 +87,7 @@ class PisolinoAlarmActivity : Activity() {
                 PisolinoAlarmEngine.start(
                     this,
                     test = isTest,
-                    durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L,
-                    slotIndex = slot,
-                    offsetMinutes = intent.getIntExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, -1)
+                    durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L
                 )
             }
             if (isTest) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
