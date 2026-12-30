@@ -85,7 +85,7 @@ class PisolinoAlarmActivity : Activity() {
             // must not restart that timeout and extend the ringing session.
             if (isTestScreen) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
-            if (!isTestScreen) NapReminderScheduler.recordAlarmFailure(this, napEnd, slot, error)
+            if (!isTestScreen) NapReminderScheduler.recordAlarmFailure(this, napEnd, alarmSlot, error)
             stopAlarm("Errore di avvio")
         }
     }
