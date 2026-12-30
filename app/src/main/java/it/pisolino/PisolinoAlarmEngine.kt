@@ -34,10 +34,12 @@ class PisolinoAlarmEngine : Service() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
+    private var outputConfirmed = false
     private var alarmSlot = -1
     private var alarmNapEnd = 0L
     private var activeStartId = 0
     private var sessionGeneration = 0L
+    private var testMode = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -52,7 +54,7 @@ class PisolinoAlarmEngine : Service() {
         val incomingSlot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
         val incomingNapEnd = intent.getLongExtra(NapReminderScheduler.EXTRA_NAP_END, 0L)
         val test = intent.getBooleanExtra(EXTRA_TEST, false)
-        if (started && alarmSlot == incomingSlot && alarmNapEnd == incomingNapEnd) {
+        if (started && outputConfirmed && alarmSlot == incomingSlot && alarmNapEnd == incomingNapEnd) {
             // Duplicate delivery of the same event must not restart its sound or timer.
             return START_NOT_STICKY
         }
@@ -62,10 +64,12 @@ class PisolinoAlarmEngine : Service() {
             cleanupPlayback(releaseClaim = false)
         }
         started = true
+        outputConfirmed = false
         activeStartId = startId
         sessionGeneration++
         alarmSlot = incomingSlot
         alarmNapEnd = incomingNapEnd
+        testMode = test
         val mode = AlarmPreferences.mode(this)
         val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
         val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)
@@ -84,15 +88,14 @@ class PisolinoAlarmEngine : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-            if (!test && alarmNapEnd > 0L && alarmSlot in 0..1) {
-                NapReminderScheduler.markAlarmStarted(this, alarmNapEnd, alarmSlot)
-            }
             acquireWakeLock(duration)
 
             val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
             val vibration = mode == AlarmPreferences.Mode.VIBRATE_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
             if (sound) startAudio(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this))
-            if (vibration) startVibration()
+            if (vibration && !sound && startVibration()) {
+                confirmAlarmOutputStarted(alarmNapEnd, alarmSlot, test)
+            }
             if (!sound && !vibration) {
                 stopPlayback("Modalità silenziosa")
                 return START_NOT_STICKY
@@ -116,6 +119,7 @@ class PisolinoAlarmEngine : Service() {
         val callbackGeneration = sessionGeneration
         val callbackNapEnd = alarmNapEnd
         val callbackSlot = alarmSlot
+        val callbackTest = testMode
         player = mp
         mp.setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
@@ -129,6 +133,7 @@ class PisolinoAlarmEngine : Service() {
             if (callbackGeneration != sessionGeneration) return@setOnPreparedListener
             runCatching { it.start() }.onSuccess {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PLAYING").commit()
+                confirmAlarmOutputStarted(callbackNapEnd, callbackSlot, callbackTest)
             }.onFailure { error ->
                 if (callbackGeneration != sessionGeneration) return@onFailure
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -149,7 +154,7 @@ class PisolinoAlarmEngine : Service() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PREPARING").commit()
     }
 
-    private fun startVibration() {
+    private fun startVibration(): Boolean {
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else @Suppress("DEPRECATION") getSystemService(VIBRATOR_SERVICE) as? Vibrator
@@ -159,8 +164,17 @@ class PisolinoAlarmEngine : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
             else @Suppress("DEPRECATION") v.vibrate(pattern, 0)
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_vibration", "STARTED").commit()
+            return true
         } else {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_vibration", "NON DISPONIBILE").commit()
+            return false
+        }
+    }
+
+    private fun confirmAlarmOutputStarted(napEnd: Long, slot: Int, test: Boolean) {
+        outputConfirmed = true
+        if (!test && napEnd > 0L && slot in 0..1) {
+            NapReminderScheduler.markAlarmStarted(this, napEnd, slot)
         }
     }
 
@@ -265,6 +279,7 @@ class PisolinoAlarmEngine : Service() {
         }
         cleanupPlayback(releaseClaim = true)
         started = false
+        outputConfirmed = false
         sessionGeneration++
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("engine_active", false)
@@ -285,6 +300,7 @@ class PisolinoAlarmEngine : Service() {
     override fun onDestroy() {
         cleanupPlayback(releaseClaim = true)
         started = false
+        outputConfirmed = false
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("engine_active", false).commit()
         super.onDestroy()
     }
