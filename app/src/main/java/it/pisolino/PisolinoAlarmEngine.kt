@@ -85,6 +85,7 @@ class PisolinoAlarmEngine : Service() {
         } catch (error: Exception) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString("engine_state", "ERRORE ${error.javaClass.simpleName}: ${error.message ?: ""}").commit()
+            if (!test) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, error)
             stopPlayback("Errore avvio")
         }
         return START_NOT_STICKY
@@ -107,12 +108,14 @@ class PisolinoAlarmEngine : Service() {
             }.onFailure { error ->
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("engine_audio", "START_ERROR ${error.javaClass.simpleName}").commit()
+                if (alarmSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, error)
                 stopPlayback("Errore riproduzione audio")
             }
         }
         mp.setOnErrorListener { _, what, extra ->
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString("engine_audio", "ERROR what=$what extra=$extra").commit()
+            if (alarmSlot in 0..1) NapReminderScheduler.recordAlarmFailure(this, alarmSlot, IllegalStateException("MediaPlayer error what=$what extra=$extra"))
             stopPlayback("Errore riproduzione audio")
             true
         }
