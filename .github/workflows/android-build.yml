@@ -2,7 +2,7 @@ name: Android build # Triggered for alarm screen redesign verification
 
 on:
   push:
-    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh, feature/sleep-summary-diaper-tile, feature/nap-reminder-diaper-adjustment, feature/alarm-screen-reference-design, fix/alarm-slot-colors-and-reminder-text, feature/history-record-edit]
+    branches: [main, feature/watch-alarm-sound-settings, feature/watch8-round-ui-tile-refresh, feature/sleep-summary-diaper-tile, feature/nap-reminder-diaper-adjustment, feature/alarm-screen-reference-design, fix/alarm-slot-colors-and-reminder-text, feature/history-record-edit, fix/simple-reliable-alarm-flow]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
