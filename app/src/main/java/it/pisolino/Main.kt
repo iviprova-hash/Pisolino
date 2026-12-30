@@ -3,6 +3,7 @@ package it.pisolino
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.graphics.drawable.ColorDrawable
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -37,11 +38,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.wear.tiles.TileService
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 class Main : Activity() {
     private var showingHistory = false
+    private var editingHistory = false
     private var showingAlarmSettings = false
     private var showingAlarmTest = false
     private var showingRingtoneSettings = false
@@ -80,7 +83,7 @@ class Main : Activity() {
             showingAlarmTest -> { showingAlarmTest = false; showingAlarmSettings = true; render() }
             showingRingtoneSettings -> { showingRingtoneSettings = false; render() }
             showingAlarmSettings -> { showingAlarmSettings = false; render() }
-            showingHistory -> { showingHistory = false; render() }
+            showingHistory -> { showingHistory = false; editingHistory = false; render() }
             else -> super.onBackPressed()
         }
     }
@@ -115,7 +118,7 @@ class Main : Activity() {
         }
     }
 
-    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, DIAPER, BACK, CLOSE, CHECK, SOUND, SOUND_VIBRATE, VIBRATE, BELL, BELL_OFF, ACTIVITY }
+    private enum class AppIcon { PLAY, STOP, HISTORY, MUSIC, MOON, SUN, TRASH, EDIT, DIAPER, BACK, CLOSE, CHECK, SOUND, SOUND_VIBRATE, VIBRATE, BELL, BELL_OFF, ACTIVITY }
 
     private fun makeRoundButton(icon: AppIcon, description: String, color: Int, iconColor: Int, action: () -> Unit): ImageButton =
         ImageButton(this).apply {
@@ -209,6 +212,14 @@ class Main : Activity() {
                     canvas.drawRoundRect(RectF(7f, 8f, 17f, 21f), 1.5f, 1.5f, paint)
                     canvas.drawLine(10f, 11f, 10f, 18f, paint)
                     canvas.drawLine(14f, 11f, 14f, 18f, paint)
+                }
+                AppIcon.EDIT -> {
+                    paint.style = Paint.Style.STROKE
+                    path.moveTo(4f, 20f); path.lineTo(8.5f, 19f); path.lineTo(19.5f, 8f)
+                    path.cubicTo(21f, 6.5f, 17.5f, 3f, 16f, 4.5f)
+                    path.lineTo(5f, 15.5f); path.close()
+                    canvas.drawPath(path, paint)
+                    canvas.drawLine(14.5f, 6f, 18f, 9.5f, paint)
                 }
                 AppIcon.DIAPER -> {
                     paint.style = Paint.Style.STROKE
@@ -743,7 +754,7 @@ class Main : Activity() {
             "Indietro",
             Color.rgb(34, 57, 67),
             Color.rgb(181, 202, 207)
-        ) { showingHistory = false; render() },
+        ) { showingHistory = false; editingHistory = false; render() },
             LinearLayout.LayoutParams(dp(32), dp(32)))
         header.addView(makeText(15f, Color.WHITE, Typeface.BOLD).apply {
             text = "Storico"
@@ -778,7 +789,14 @@ class Main : Activity() {
         }) else records.forEach { nap ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(6), dp(8), dp(6)); background = rounded(Color.rgb(22, 42, 51), 12)
+                setPadding(dp(8), dp(6), dp(8), dp(6)); background = rounded(
+                    if (editingHistory) Color.rgb(28, 54, 64) else Color.rgb(22, 42, 51), 12
+                )
+                if (editingHistory) {
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { editHistoryRecord(nap) }
+                }
             }
             val date = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(nap.end))
             item.addView(makeText(10f, Color.WHITE, Typeface.BOLD).apply {
@@ -802,13 +820,94 @@ class Main : Activity() {
         footer.addView(makeRoundButton(AppIcon.TRASH, "Cancella tutto lo storico",
             Color.rgb(74, 43, 48), Color.rgb(255, 190, 190)) { confirmClearHistory() },
             LinearLayout.LayoutParams(dp(30), dp(30)))
-        footer.addView(makeText(10f, Color.rgb(255, 190, 190)).apply {
-            text = "Cancella storico"; setPadding(dp(7), 0, 0, 0)
-        }, LinearLayout.LayoutParams(-2, dp(30)))
+        footer.addView(makeRoundButton(AppIcon.EDIT,
+            if (editingHistory) "Esci dalla modifica" else "Modifica orari dello storico",
+            if (editingHistory) Color.rgb(37, 91, 77) else Color.rgb(34, 57, 67),
+            if (editingHistory) Color.rgb(190, 255, 225) else Color.rgb(181, 202, 207)
+        ) { editingHistory = !editingHistory; renderHistory() },
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginStart = dp(22) })
         root.addView(footer, LinearLayout.LayoutParams(-1, dp(34)).apply {
             topMargin = dp(3); bottomMargin = dp(2)
         })
         setContentView(root)
+    }
+
+    private fun editHistoryRecord(nap: SleepState.NapRecord) {
+        val startCalendar = Calendar.getInstance().apply { timeInMillis = nap.start }
+        val endCalendar = Calendar.getInstance().apply { timeInMillis = nap.end }
+        var startHour = startCalendar.get(Calendar.HOUR_OF_DAY)
+        var startMinute = startCalendar.get(Calendar.MINUTE)
+        var endHour = endCalendar.get(Calendar.HOUR_OF_DAY)
+        var endMinute = endCalendar.get(Calendar.MINUTE)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        content.addView(makeText(14f, Color.WHITE, Typeface.BOLD).apply {
+            text = "Modifica riposino"
+        })
+        content.addView(makeText(10f, Color.rgb(181, 202, 207)).apply {
+            text = "Seleziona i nuovi orari, poi conferma."
+            setPadding(0, dp(5), 0, dp(8))
+        })
+
+        val startButton = actionButton("Inizio · %02d:%02d".format(startHour, startMinute)) {
+            TimePickerDialog(this, { _, hour, minute ->
+                startHour = hour; startMinute = minute
+                it.text = "Inizio · %02d:%02d".format(startHour, startMinute)
+            }, startHour, startMinute, true).show()
+        }
+        val endButton = actionButton("Fine · %02d:%02d".format(endHour, endMinute)) {
+            TimePickerDialog(this, { _, hour, minute ->
+                endHour = hour; endMinute = minute
+                it.text = "Fine · %02d:%02d".format(endHour, endMinute)
+            }, endHour, endMinute, true).show()
+        }
+        content.addView(startButton, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+        content.addView(endButton, LinearLayout.LayoutParams(-1, dp(42)))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val dialog = AlertDialog.Builder(this).setView(content).create()
+        controls.addView(makeRoundButton(AppIcon.CLOSE, "Annulla modifiche",
+            Color.rgb(55, 62, 70), Color.WHITE) { dialog.dismiss() },
+            LinearLayout.LayoutParams(dp(44), dp(44)))
+        controls.addView(makeRoundButton(AppIcon.CHECK, "Conferma modifica",
+            Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
+            val newStart = Calendar.getInstance().apply {
+                timeInMillis = nap.start
+                set(Calendar.HOUR_OF_DAY, startHour)
+                set(Calendar.MINUTE, startMinute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val endCal = Calendar.getInstance().apply {
+                timeInMillis = nap.end
+                set(Calendar.HOUR_OF_DAY, endHour)
+                set(Calendar.MINUTE, endMinute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= newStart) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val newEnd = endCal.timeInMillis
+            val updated = SleepState.NapRecord(newStart, newEnd, (newEnd - newStart).coerceAtLeast(0L))
+            if (SleepState.updateHistoryRecord(this, nap, updated)) {
+                TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
+                dialog.dismiss()
+                editingHistory = false
+                renderHistory()
+            } else {
+                dialog.dismiss()
+                renderHistory()
+            }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(22) })
+        content.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(14, 30, 39)))
     }
 
     private fun confirmClearHistory() {
