@@ -35,14 +35,12 @@ object NapReminderScheduler {
     private const val KEY_ALARM_FIRST_RETRIES = "alarm_90_retries"
     private const val KEY_ALARM_SECOND_RETRIES = "alarm_120_retries"
     private const val KEY_ACTIVE_ALARM = "alarm_active"
-    private const val KEY_ACTIVE_ALARM_STARTED = "alarm_active_started"
     private const val KEY_ACTIVE_ALARM_NAP_END = "alarm_active_nap_end"
     private const val KEY_ACTIVE_ALARM_SLOT = "alarm_active_slot"
-    private const val KEY_ACTIVE_ALARM_EXPECTED_STOP = "alarm_active_expected_stop"
     private const val KEY_ACTIVE_ALARM_STARTUP_DEADLINE = "alarm_active_startup_deadline"
     private const val ALARM_STARTUP_TIMEOUT_MS = 20_000L
-    private const val KEY_ALARM_FIRST_DEFERRED_AT = "alarm_90_deferred_at"
-    private const val KEY_ALARM_SECOND_DEFERRED_AT = "alarm_120_deferred_at"
+    private const val KEY_ALARM_FIRST_RETRY_AT = "alarm_90_retry_at"
+    private const val KEY_ALARM_SECOND_RETRY_AT = "alarm_120_retry_at"
     private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
 
     private const val KEY_SCHEDULING_STATUS = "scheduling_status"
@@ -194,8 +192,8 @@ object NapReminderScheduler {
             .putInt(KEY_ALARM_SECOND_RETRIES, 0)
             .putLong(KEY_ALARM_FIRST_RECEIVED, 0L)
             .putLong(KEY_ALARM_SECOND_RECEIVED, 0L)
-            .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
-            .putLong(KEY_ALARM_SECOND_DEFERRED_AT, 0L)
+            .putLong(KEY_ALARM_FIRST_RETRY_AT, 0L)
+            .putLong(KEY_ALARM_SECOND_RETRY_AT, 0L)
             .putString(KEY_REMINDER_FIRST_SCHEDULE, "In programmazione")
             .putString(KEY_REMINDER_SECOND_SCHEDULE, "In programmazione")
             .putString(KEY_ALARM_FIRST_SCHEDULE, "In programmazione")
@@ -242,12 +240,10 @@ object NapReminderScheduler {
             .remove(KEY_REMINDER_FIRST_DELIVERY).remove(KEY_REMINDER_SECOND_DELIVERY)
             .remove(KEY_ALARM_FIRST_DELIVERY).remove(KEY_ALARM_SECOND_DELIVERY)
             .remove(KEY_ACTIVE_ALARM_NAP_END).remove(KEY_ACTIVE_ALARM_SLOT)
-            .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
             .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
             .putBoolean(KEY_ACTIVE_ALARM, false)
-            .remove(KEY_ACTIVE_ALARM_STARTED)
-            .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
-            .putLong(KEY_ALARM_SECOND_DEFERRED_AT, 0L)
+            .putLong(KEY_ALARM_FIRST_RETRY_AT, 0L)
+            .putLong(KEY_ALARM_SECOND_RETRY_AT, 0L)
             .commit()
     }
 
@@ -443,42 +439,38 @@ object NapReminderScheduler {
     private fun restoreAlarmEvent(
         context: Context, manager: AlarmManager, napEnd: Long, offsetMinutes: Int, slot: Int
     ) {
-        if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
-        val trigger = napEnd + offsetMinutes * 60_000L
-        val now = System.currentTimeMillis()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val deferredAt = prefs.getLong(alarmDeferredAtKey(slot), 0L)
+        if (prefs.getBoolean(alarmDoneKey(slot), false)) return
+
+        val originalTrigger = napEnd + offsetMinutes * 60_000L
+        val retryAt = prefs.getLong(alarmRetryAtKey(slot), 0L)
+        val trigger = AlarmEventPolicy.effectiveTrigger(originalTrigger, retryAt)
+        val now = System.currentTimeMillis()
         val activeSameEvent = prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
             AlarmEventPolicy.isSameEvent(
                 prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L),
                 prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1), napEnd, slot
             )
+
         if (activeSameEvent) {
-            val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
-            if (startupDeadline > System.currentTimeMillis()) return
-            // The process died before the engine confirmed the start or outlived its lease.
+            if (prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L) > now) return
+            // The engine never confirmed audio/vibration before its startup deadline.
+            // Release only this slot; the original event remains eligible for one retry.
             prefs.edit()
                 .putBoolean(KEY_ACTIVE_ALARM, false)
-                .remove(KEY_ACTIVE_ALARM_STARTED)
                 .remove(KEY_ACTIVE_ALARM_NAP_END)
                 .remove(KEY_ACTIVE_ALARM_SLOT)
-                .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
                 .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
-                .putBoolean(alarmDoneKey(slot), false)
                 .commit()
         }
-        val effectiveTrigger = AlarmEventPolicy.effectiveTrigger(trigger, deferredAt)
+
         when {
-            effectiveTrigger > now -> {
-                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
-                if (deferredAt > 0L) {
-                    setAlarmDeliveryStatus(context, slot, "Seconda sveglia rinviata · in attesa")
-                }
+            trigger > now -> {
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
             }
-            now - effectiveTrigger <= MAX_ALARM_LATENESS_MS -> {
-                // Preserve the actual deferred deadline across onResume(), settings changes and reboot.
-                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
-                setAlarmDeliveryStatus(context, slot, "Ripristino sveglia in ritardo · nuovo tentativo")
+            now - trigger <= MAX_ALARM_LATENESS_MS -> {
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
+                setAlarmDeliveryStatus(context, slot, "Sveglia in attesa di consegna")
             }
             else -> {
                 markEventDone(context, alarmDoneKey(slot))
@@ -487,12 +479,12 @@ object NapReminderScheduler {
         }
     }
 
-    private fun reminderRequestCode(slot: Int) = if (slot == 0) REMINDER_FIRST_ID else REMINDER_SECOND_ID
+    private fun reminderRequestCode(slot: Int)    private fun reminderRequestCode(slot: Int) = if (slot == 0) REMINDER_FIRST_ID else REMINDER_SECOND_ID
     private fun alarmRequestCode(slot: Int) = if (slot == 0) ALARM_FIRST_REQUEST else ALARM_SECOND_REQUEST
     private fun reminderDoneKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_DONE else KEY_REMINDER_SECOND_DONE
     private fun alarmDoneKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_DONE else KEY_ALARM_SECOND_DONE
-    private fun alarmDeferredAtKey(slot: Int) =
-        if (slot == 0) KEY_ALARM_FIRST_DEFERRED_AT else KEY_ALARM_SECOND_DEFERRED_AT
+    private fun alarmRetryAtKey(slot: Int) =
+        if (slot == 0) KEY_ALARM_FIRST_RETRY_AT else KEY_ALARM_SECOND_RETRY_AT
 
     private fun reminderScheduleKey(slot: Int) = if (slot == 0) KEY_REMINDER_FIRST_SCHEDULE else KEY_REMINDER_SECOND_SCHEDULE
     private fun alarmScheduleKey(slot: Int) = if (slot == 0) KEY_ALARM_FIRST_SCHEDULE else KEY_ALARM_SECOND_SCHEDULE
@@ -673,99 +665,54 @@ object NapReminderScheduler {
         if (slot !in 0..1) return false
         val state = SleepState.snapshot(context)
         if (state.isRunning || state.end != napEnd) {
-            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · ciclo non più attivo")
-            return false
-        }
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val doneKey = alarmDoneKey(slot)
-        if (prefs.getBoolean(doneKey, false)) {
-            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · evento già gestito")
+            setAlarmDeliveryStatus(context, slot, "Ignorata · ciclo non più attivo")
             return false
         }
 
-        // Reject stale deliveries. Never replay a missed earlier alarm after the later window has arrived.
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val doneKey = alarmDoneKey(slot)
+        if (prefs.getBoolean(doneKey, false)) return false
+
         val config = effectiveSettings(context)
-        val offsetMinutes = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
-        val expectedAt = napEnd + offsetMinutes * 60_000L
+        val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+        val originalTrigger = napEnd + offset * 60_000L
+        val retryAt = prefs.getLong(alarmRetryAtKey(slot), 0L)
+        val trigger = AlarmEventPolicy.effectiveTrigger(originalTrigger, retryAt)
         val now = System.currentTimeMillis()
-        val deferredAtKey = alarmDeferredAtKey(slot)
-        val deferredAt = prefs.getLong(deferredAtKey, 0L)
-        if (!AlarmEventPolicy.isDueWithinWindow(
-                now, expectedAt, deferredAt, MAX_ALARM_LATENESS_MS
-            )) {
-            val effectiveTrigger = AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt)
-            if (now < effectiveTrigger) {
-                // AlarmManager may dispatch a deferred watchdog slightly early. Re-arm at
-                // the persisted deadline instead of consuming the only recovery event.
+        if (!AlarmEventPolicy.isDueWithinWindow(now, trigger, 0L, MAX_ALARM_LATENESS_MS)) {
+            if (now < trigger) {
                 context.getSystemService(AlarmManager::class.java)?.let { manager ->
-                    scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
+                    scheduleAlarmEvent(context, manager, napEnd, offset, slot, trigger)
                 }
-                setAlarmDeliveryStatus(context, slot, "In attesa · controllo avvio sveglia")
-            } else {
-                setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
-                if (now - effectiveTrigger > MAX_ALARM_LATENESS_MS) markEventDone(context, doneKey)
+            } else if (now - trigger > MAX_ALARM_LATENESS_MS) {
+                markEventDone(context, doneKey)
+                setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (oltre 5 minuti)")
             }
             return false
         }
-        // Only one alarm session may own audio/vibration at a time. Recover a stale lock
-        // if Android killed the service without a normal shutdown callback.
-        if (prefs.getBoolean(KEY_ACTIVE_ALARM, false)) {
-            val activeSince = prefs.getLong(KEY_ACTIVE_ALARM_STARTED, 0L)
-            val activeNapEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
-            val activeSlot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
-            if (activeNapEnd != napEnd || activeSlot !in 0..1) {
-                prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
-                    .remove(KEY_ACTIVE_ALARM_STARTED)
+
+        // If this same slot was claimed but the engine did not confirm output in time,
+        // allow a bounded retry. A different slot simply takes ownership and replaces
+        // the previous playback; the two scheduled alarms are never silently discarded.
+        if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
+            AlarmEventPolicy.isSameEvent(
+                prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L),
+                prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1), napEnd, slot
+            )) {
+            if (prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L) > now) return false
+            val retryKey = if (slot == 0) KEY_ALARM_FIRST_RETRIES else KEY_ALARM_SECOND_RETRIES
+            val nextRetry = AlarmEventPolicy.nextStartupRetryCount(prefs.getInt(retryKey, 0), 2)
+            if (nextRetry == null) {
+                prefs.edit().putBoolean(doneKey, true)
+                    .putBoolean(KEY_ACTIVE_ALARM, false)
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
                     .remove(KEY_ACTIVE_ALARM_SLOT)
-                    .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
                     .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
                     .commit()
-            } else if (activeSlot == slot) {
-                val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
-                if (startupDeadline > now) return false
-                val retryKey = if (slot == 0) KEY_ALARM_FIRST_RETRIES else KEY_ALARM_SECOND_RETRIES
-                val nextRetry = AlarmEventPolicy.nextStartupRetryCount(
-                    prefs.getInt(retryKey, 0), 2
-                )
-                prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
-                    .remove(KEY_ACTIVE_ALARM_STARTED)
-                    .remove(KEY_ACTIVE_ALARM_NAP_END)
-                    .remove(KEY_ACTIVE_ALARM_SLOT)
-                    .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
-                    .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
-                    .putBoolean(doneKey, nextRetry == null)
-                    .apply {
-                        if (nextRetry != null) putInt(retryKey, nextRetry)
-                    }
-                    .commit()
-                if (nextRetry == null) {
-                    setAlarmDeliveryStatus(context, slot, "Avvio motore non riuscito · tentativi esauriti")
-                    return false
-                }
-            }
-            val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
-            if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
-                activeSince > 0L && now <= expectedStop + 10_000L) {
-                // Never discard slot 2 just because slot 1 is finishing. Defer it until
-                // the first engine's configured timeout, then let it claim the alarm.
-                val retryAt = AlarmEventPolicy.nextDeferredTrigger(now, expectedStop)
-                val manager = context.getSystemService(AlarmManager::class.java)
-                if (manager != null) {
-                    scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, retryAt)
-                    prefs.edit().putLong(deferredAtKey, retryAt).commit()
-                    setAlarmDeliveryStatus(context, slot, "In attesa · prima sveglia in arresto")
-                }
+                setAlarmDeliveryStatus(context, slot, "Avvio motore non riuscito · tentativi esauriti")
                 return false
             }
-            // The previous engine should have stopped by its configured timeout.
-            // A surviving flag is stale and must not suppress the next slot.
-            prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
-                .remove(KEY_ACTIVE_ALARM_STARTED)
-                .remove(KEY_ACTIVE_ALARM_NAP_END)
-                .remove(KEY_ACTIVE_ALARM_SLOT)
-                .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
-                .commit()
+            prefs.edit().putInt(retryKey, nextRetry).commit()
         }
 
         if (AlarmPreferences.mode(context) == AlarmPreferences.Mode.SILENT) {
@@ -773,24 +720,25 @@ object NapReminderScheduler {
             setAlarmDeliveryStatus(context, slot, "Evento raggiunto · modalità silenziosa")
             return false
         }
+
         prefs.edit()
             .putBoolean(doneKey, false)
             .putBoolean(KEY_ACTIVE_ALARM, true)
-            .putLong(KEY_ACTIVE_ALARM_STARTED, now)
             .putLong(KEY_ACTIVE_ALARM_NAP_END, napEnd)
             .putInt(KEY_ACTIVE_ALARM_SLOT, slot)
-            .putLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, now + AlarmPreferences.durationMs(context))
             .putLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, now + ALARM_STARTUP_TIMEOUT_MS)
-            .putLong(deferredAtKey, 0L)
+            .putLong(alarmRetryAtKey(slot), 0L)
             .commit()
+
         context.getSystemService(AlarmManager::class.java)?.let { manager ->
-            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + ALARM_STARTUP_TIMEOUT_MS)
+            scheduleAlarmEvent(context, manager, napEnd, offset, slot, now + ALARM_STARTUP_TIMEOUT_MS)
         }
-        setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
+        setAlarmDeliveryStatus(context, slot, "Avvio motore sveglia")
         return true
     }
 
     @Synchronized
+    fun markAlarmStarted    @Synchronized
     fun markAlarmStarted(context: Context, napEnd: Long, slot: Int) {
         if (slot !in 0..1) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -809,33 +757,13 @@ object NapReminderScheduler {
         if (slot != null && prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) != slot) return
         prefs.edit()
             .putBoolean(KEY_ACTIVE_ALARM, false)
-            .remove(KEY_ACTIVE_ALARM_STARTED)
             .remove(KEY_ACTIVE_ALARM_NAP_END)
             .remove(KEY_ACTIVE_ALARM_SLOT)
-            .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
             .remove(KEY_ACTIVE_ALARM_STARTUP_DEADLINE)
             .commit()
-
-        // If the other slot was deferred behind this alarm, move it forward now
-        // rather than forcing the user to wait for the old timeout.
-        val currentNapEnd = prefs.getLong(KEY_NAP_END, 0L)
-        if (currentNapEnd > 0L && (napEnd == null || napEnd == currentNapEnd)) {
-            val otherSlot = when (slot) { 0 -> 1; 1 -> 0; else -> -1 }
-            if (otherSlot in 0..1 &&
-                !prefs.getBoolean(alarmDoneKey(otherSlot), false) &&
-                prefs.getLong(alarmDeferredAtKey(otherSlot), 0L) > 0L) {
-                val config = effectiveSettings(context)
-                val offset = if (otherSlot == 0) config.firstWindowMinutes else config.secondWindowMinutes
-                val retryAt = System.currentTimeMillis() + 1_000L
-                prefs.edit().putLong(alarmDeferredAtKey(otherSlot), retryAt).commit()
-                context.getSystemService(AlarmManager::class.java)?.let { manager ->
-                    scheduleAlarmEvent(context, manager, currentNapEnd, offset, otherSlot, retryAt)
-                }
-            }
-        }
     }
 
-    private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
+    private fun cancelPendingAlarmEvent    private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val operation = PendingIntent.getBroadcast(
             context, alarmRequestCode(slot), Intent(context, NapAlarmReceiver::class.java),
@@ -868,7 +796,7 @@ object NapReminderScheduler {
             prefs.edit()
                 .putInt(retryKey, retries)
                 .putBoolean(alarmDoneKey(slot), false)
-                .putLong(alarmDeferredAtKey(slot), retryAt)
+                .putLong(alarmRetryAtKey(slot), retryAt)
                 .commit()
             val config = effectiveSettings(context)
             val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
