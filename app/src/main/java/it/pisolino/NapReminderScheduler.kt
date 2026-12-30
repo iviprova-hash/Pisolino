@@ -161,9 +161,12 @@ object NapReminderScheduler {
         updateSchedulingSummary(context)
     }
 
-    fun canScheduleExact(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 31 ||
-            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    fun canScheduleExact(context: Context): Boolean = when {
+        Build.VERSION.SDK_INT < 31 -> true
+        Build.VERSION.SDK_INT >= 33 ->
+            context.checkSelfPermission(Manifest.permission.USE_EXACT_ALARM) == PackageManager.PERMISSION_GRANTED
+        else -> context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }
 
     fun exactAlarmSettingsIntent(context: Context): Intent =
         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
