@@ -38,6 +38,7 @@ object NapReminderScheduler {
     private const val KEY_ACTIVE_ALARM_STARTED = "alarm_active_started"
     private const val KEY_ACTIVE_ALARM_NAP_END = "alarm_active_nap_end"
     private const val KEY_ACTIVE_ALARM_SLOT = "alarm_active_slot"
+    private const val KEY_ACTIVE_ALARM_EXPECTED_STOP = "alarm_active_expected_stop"
     private const val KEY_ALARM_FIRST_DEFERRED_AT = "alarm_90_deferred_at"
     private const val KEY_ALARM_SECOND_DEFERRED_AT = "alarm_120_deferred_at"
     private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
@@ -239,6 +240,9 @@ object NapReminderScheduler {
             .remove(KEY_REMINDER_FIRST_DELIVERY).remove(KEY_REMINDER_SECOND_DELIVERY)
             .remove(KEY_ALARM_FIRST_DELIVERY).remove(KEY_ALARM_SECOND_DELIVERY)
             .remove(KEY_ACTIVE_ALARM_NAP_END).remove(KEY_ACTIVE_ALARM_SLOT)
+            .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+            .putBoolean(KEY_ACTIVE_ALARM, false)
+            .remove(KEY_ACTIVE_ALARM_STARTED)
             .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
             .putLong(KEY_ALARM_SECOND_DEFERRED_AT, 0L)
             .commit()
@@ -678,12 +682,12 @@ object NapReminderScheduler {
                     .remove(KEY_ACTIVE_ALARM_STARTED)
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
                     .remove(KEY_ACTIVE_ALARM_SLOT)
+                    .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
                     .commit()
             } else if (activeSlot == slot) {
                 return false
             }
-            val duration = AlarmPreferences.durationMs(context)
-            val expectedStop = if (activeSince > 0L) activeSince + duration else 0L
+            val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
             if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
                 activeSince > 0L && now <= expectedStop + 10_000L) {
                 // Never discard slot 2 just because slot 1 is finishing. Defer it until
@@ -703,6 +707,7 @@ object NapReminderScheduler {
                 .remove(KEY_ACTIVE_ALARM_STARTED)
                 .remove(KEY_ACTIVE_ALARM_NAP_END)
                 .remove(KEY_ACTIVE_ALARM_SLOT)
+                .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
                 .commit()
         }
 
@@ -717,6 +722,7 @@ object NapReminderScheduler {
             .putLong(KEY_ACTIVE_ALARM_STARTED, now)
             .putLong(KEY_ACTIVE_ALARM_NAP_END, napEnd)
             .putInt(KEY_ACTIVE_ALARM_SLOT, slot)
+            .putLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, now + AlarmPreferences.durationMs(context))
             .putLong(deferredAtKey, 0L)
             .commit()
         setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
@@ -733,6 +739,7 @@ object NapReminderScheduler {
             .remove(KEY_ACTIVE_ALARM_STARTED)
             .remove(KEY_ACTIVE_ALARM_NAP_END)
             .remove(KEY_ACTIVE_ALARM_SLOT)
+            .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
             .commit()
     }
 
