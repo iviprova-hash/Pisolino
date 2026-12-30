@@ -691,9 +691,20 @@ object NapReminderScheduler {
             return false
         }
 
+        // A different slot supersedes the previous alarm session. Mark the old slot
+        // consumed and cancel its watchdog so it cannot restart over the newer alarm.
+        if (prefs.getBoolean(KEY_ACTIVE_ALARM, false)) {
+            val activeNapEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
+            val activeSlot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
+            if (activeNapEnd == napEnd && activeSlot in 0..1 && activeSlot != slot) {
+                prefs.edit().putBoolean(alarmDoneKey(activeSlot), true).commit()
+                cancelPendingAlarmEvent(context, activeSlot)
+            }
+        }
+
         // If this same slot was claimed but the engine did not confirm output in time,
-        // allow a bounded retry. A different slot simply takes ownership and replaces
-        // the previous playback; the two scheduled alarms are never silently discarded.
+        // allow a bounded retry. A different slot takes ownership and replaces the
+        // previous playback; the old slot's watchdog has been cancelled above.
         if (prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
             AlarmEventPolicy.isSameEvent(
                 prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L),
@@ -738,7 +749,7 @@ object NapReminderScheduler {
     }
 
     @Synchronized
-    fun markAlarmStarted    @Synchronized
+    @Synchronized
     fun markAlarmStarted(context: Context, napEnd: Long, slot: Int) {
         if (slot !in 0..1) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -763,7 +774,7 @@ object NapReminderScheduler {
             .commit()
     }
 
-    private fun cancelPendingAlarmEvent    private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
+    private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val operation = PendingIntent.getBroadcast(
             context, alarmRequestCode(slot), Intent(context, NapAlarmReceiver::class.java),
