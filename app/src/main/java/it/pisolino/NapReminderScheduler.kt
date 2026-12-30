@@ -36,6 +36,8 @@ object NapReminderScheduler {
     private const val KEY_ALARM_SECOND_RETRIES = "alarm_120_retries"
     private const val KEY_ACTIVE_ALARM = "alarm_active"
     private const val KEY_ACTIVE_ALARM_STARTED = "alarm_active_started"
+    private const val KEY_ACTIVE_ALARM_NAP_END = "alarm_active_nap_end"
+    private const val KEY_ACTIVE_ALARM_SLOT = "alarm_active_slot"
     private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
 
     private const val KEY_SCHEDULING_STATUS = "scheduling_status"
@@ -235,6 +237,7 @@ object NapReminderScheduler {
             .remove(KEY_ALARM_FIRST_SCHEDULE).remove(KEY_ALARM_SECOND_SCHEDULE)
             .remove(KEY_REMINDER_FIRST_DELIVERY).remove(KEY_REMINDER_SECOND_DELIVERY)
             .remove(KEY_ALARM_FIRST_DELIVERY).remove(KEY_ALARM_SECOND_DELIVERY)
+            .remove(KEY_ACTIVE_ALARM_NAP_END).remove(KEY_ACTIVE_ALARM_SLOT)
             .commit()
     }
 
@@ -673,29 +676,45 @@ object NapReminderScheduler {
             .putBoolean(doneKey, true)
             .putBoolean(KEY_ACTIVE_ALARM, true)
             .putLong(KEY_ACTIVE_ALARM_STARTED, now)
+            .putLong(KEY_ACTIVE_ALARM_NAP_END, napEnd)
+            .putInt(KEY_ACTIVE_ALARM_SLOT, slot)
             .commit()
         setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
         return true
     }
 
-    internal fun releaseAlarmClaim(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+    @Synchronized
+    internal fun releaseAlarmClaim(context: Context, napEnd: Long? = null, slot: Int? = null) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (napEnd != null && prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) != napEnd) return
+        if (slot != null && prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) != slot) return
+        prefs.edit()
             .putBoolean(KEY_ACTIVE_ALARM, false)
             .remove(KEY_ACTIVE_ALARM_STARTED)
+            .remove(KEY_ACTIVE_ALARM_NAP_END)
+            .remove(KEY_ACTIVE_ALARM_SLOT)
             .commit()
     }
 
-    fun recordAlarmFailure(context: Context, slot: Int, error: Throwable) {
-        if (slot !in 0..1) {
-            releaseAlarmClaim(context)
+    @Synchronized
+    fun recordAlarmFailure(context: Context, napEnd: Long, slot: Int, error: Throwable) {
+        if (slot !in 0..1 || napEnd <= 0L) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val state = SleepState.snapshot(context)
+        val currentNapEnd = prefs.getLong(KEY_NAP_END, 0L)
+        val activeNapEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
+        val activeSlot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
+        if (currentNapEnd != napEnd || state.isRunning || state.end != napEnd ||
+            activeNapEnd != napEnd || activeSlot != slot) {
+            // A delayed callback from an older alarm must never mutate a newer nap cycle.
+            releaseAlarmClaim(context, napEnd, slot)
             return
         }
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
         val retryKey = if (slot == 0) KEY_ALARM_FIRST_RETRIES else KEY_ALARM_SECOND_RETRIES
         val retries = prefs.getInt(retryKey, 0) + 1
-        val napEnd = prefs.getLong(KEY_NAP_END, 0L)
-        releaseAlarmClaim(context)
-        if (retries <= 2 && napEnd > 0L) {
+        releaseAlarmClaim(context, napEnd, slot)
+        if (retries <= 2) {
             prefs.edit().putInt(retryKey, retries).putBoolean(alarmDoneKey(slot), false).commit()
             val config = effectiveSettings(context)
             val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
@@ -830,9 +849,9 @@ class NapAlarmReceiver : BroadcastReceiver() {
         // Exact alarms are an allowed entry point for starting a foreground service.
         // Audio/vibration must not depend on whether Wear OS allows the Activity to surface.
         try {
-            PisolinoAlarmEngine.start(context, slot = slot)
+            PisolinoAlarmEngine.start(context, slot = slot, napEnd = napEnd)
         } catch (error: Exception) {
-            NapReminderScheduler.recordAlarmFailure(context, slot, error)
+            NapReminderScheduler.recordAlarmFailure(context, napEnd, slot, error)
             return
         }
 
