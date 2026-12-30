@@ -96,7 +96,8 @@ class PisolinoTileService : TileService() {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             spacer(height = 3f.dp),
-                            // Three 56dp columns provide 48dp touch targets with 8dp clear gaps.
+                            // Three 52dp columns keep the complete content inside the
+                            // circular safe area of the 40mm watch display.
                             row(
                                 column(
                                     iconButton(
@@ -107,7 +108,7 @@ class PisolinoTileService : TileService() {
                                         iconContent = { icon(moonIcon, width = 27.5f.dp, height = 27.5f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
                                     text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 56f.dp,
+                                    width = 52f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 column(
@@ -119,7 +120,7 @@ class PisolinoTileService : TileService() {
                                         iconContent = { icon(sunIcon, width = 27.5f.dp, height = 27.5f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
                                     text(sinceLast.layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 56f.dp,
+                                    width = 52f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 column(
@@ -131,7 +132,7 @@ class PisolinoTileService : TileService() {
                                         iconContent = { icon(diaperIcon, width = 31.25f.dp, height = 31.25f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
                                     ),
                                     text(diaperElapsed.layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 56f.dp,
+                                    width = 52f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
