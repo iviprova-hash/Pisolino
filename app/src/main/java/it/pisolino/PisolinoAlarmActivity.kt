@@ -79,7 +79,7 @@ class PisolinoAlarmActivity : Activity() {
         try {
             val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
             if (!engineAlreadyStarted) {
-                PisolinoAlarmEngine.start(this, test = isTestScreen, durationOverrideMs = if (isTestScreen) TEST_DURATION_MS else 0L)
+                PisolinoAlarmEngine.start(this, test = isTestScreen, durationOverrideMs = if (isTestScreen) TEST_DURATION_MS else 0L, slot = alarmSlot)
             }
             // The foreground engine owns the real alarm timeout. A screen-wake reopen
             // must not restart that timeout and extend the ringing session.
@@ -329,22 +329,30 @@ class PisolinoAlarmActivity : Activity() {
         private fun drawWatchVibration(canvas: Canvas, cx: Float, cy: Float) {
             paint.color = white
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f
+            paint.strokeWidth = 2.4f
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            canvas.drawRoundRect(cx - 7f, cy - 15f, cx + 7f, cy + 15f, 3f, 3f, paint)
-            canvas.drawRoundRect(cx - 5f, cy - 19f, cx + 5f, cy - 15f, 1f, 1f, paint)
-            canvas.drawRoundRect(cx - 5f, cy + 15f, cx + 5f, cy + 19f, 1f, 1f, paint)
-            val left = Path().apply {
-                moveTo(cx - 13f, cy - 13f)
-                cubicTo(cx - 21f, cy - 7f, cx - 21f, cy + 7f, cx - 13f, cy + 13f)
+            // Small vibration waves only: no phone/watch silhouette.
+            val leftOuter = Path().apply {
+                moveTo(cx - 8f, cy - 17f)
+                cubicTo(cx - 20f, cy - 8f, cx - 20f, cy + 8f, cx - 8f, cy + 17f)
             }
-            val right = Path().apply {
-                moveTo(cx + 13f, cy - 13f)
-                cubicTo(cx + 21f, cy - 7f, cx + 21f, cy + 7f, cx + 13f, cy + 13f)
+            val leftInner = Path().apply {
+                moveTo(cx - 2f, cy - 11f)
+                cubicTo(cx - 9f, cy - 5f, cx - 9f, cy + 5f, cx - 2f, cy + 11f)
             }
-            canvas.drawPath(left, paint)
-            canvas.drawPath(right, paint)
+            val rightInner = Path().apply {
+                moveTo(cx + 2f, cy - 11f)
+                cubicTo(cx + 9f, cy - 5f, cx + 9f, cy + 5f, cx + 2f, cy + 11f)
+            }
+            val rightOuter = Path().apply {
+                moveTo(cx + 8f, cy - 17f)
+                cubicTo(cx + 20f, cy - 8f, cx + 20f, cy + 8f, cx + 8f, cy + 17f)
+            }
+            canvas.drawPath(leftOuter, paint)
+            canvas.drawPath(leftInner, paint)
+            canvas.drawPath(rightInner, paint)
+            canvas.drawPath(rightOuter, paint)
         }
 
         override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
