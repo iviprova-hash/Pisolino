@@ -99,6 +99,11 @@ class PisolinoAlarmEngine : Service() {
                 stopPlayback("Modalità silenziosa")
                 return START_NOT_STICKY
             }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean("engine_active", true)
+                .putBoolean("engine_output_confirmed", false)
+                .putString("engine_state", if (test) "Test in preparazione" else "Allarme in preparazione")
+                .putLong("engine_duration", duration).commit()
             if (sound) {
                 scheduleOutputStartTimeout(sessionGeneration, alarmNapEnd, alarmSlot)
                 startAudio(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this))
@@ -115,11 +120,6 @@ class PisolinoAlarmEngine : Service() {
                 return START_NOT_STICKY
             }
             handler.postDelayed({ stopPlayback("Limite durata raggiunto") }, duration)
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putBoolean("engine_active", true)
-                .putBoolean("engine_output_confirmed", false)
-                .putString("engine_state", if (test) "Test in preparazione" else "Allarme in preparazione")
-                .putLong("engine_duration", duration).commit()
         } catch (error: Exception) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString("engine_state", "ERRORE ${error.javaClass.simpleName}: ${error.message ?: ""}").commit()
