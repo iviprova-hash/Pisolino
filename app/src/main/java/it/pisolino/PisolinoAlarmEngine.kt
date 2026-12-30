@@ -73,7 +73,22 @@ class PisolinoAlarmEngine : Service() {
 
             val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
             val vibration = mode == AlarmPreferences.Mode.VIBRATE_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
-            if (sound) startAudio(AlarmPreferences.volume(this))
+            if (sound) {
+                try {
+                    startAudio(AlarmPreferences.volume(this))
+                } catch (error: Exception) {
+                    // A ringtone/file error must never prevent the independent vibration channel.
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString("engine_audio", "SOURCE_ERROR " + error.javaClass.simpleName + ": " + (error.message ?: ""))
+                        .commit()
+                    runCatching { startAudioFromUri(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this)) }
+                        .onFailure { fallback ->
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString("engine_audio", "FALLBACK_ERROR " + fallback.javaClass.simpleName)
+                                .commit()
+                        }
+                }
+            }
             if (vibration) startVibration()
             if (!sound && !vibration) {
                 stopPlayback("Modalità silenziosa")
@@ -93,40 +108,64 @@ class PisolinoAlarmEngine : Service() {
     }
 
     private fun startAudio(volume: Float) {
-        val mp = MediaPlayer()
-        player = mp
-        mp.setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        )
-        mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
-        mp.isLooping = true
-        mp.setVolume(volume, volume)
         val builtinTone = AlarmPreferences.builtinToneId(this)
         if (builtinTone > 0) {
             val toneFile = AlarmPreferences.builtinToneFile(this, builtinTone)
-                ?: throw IllegalStateException("Impossibile preparare la suoneria Pisolino")
-            mp.setDataSource(toneFile.absolutePath)
+            if (toneFile != null) startAudioFromFile(toneFile.absolutePath, volume)
+            else startAudioFromUri(AlarmPreferences.alarmUri(this), volume)
         } else {
-            mp.setDataSource(this, AlarmPreferences.alarmUri(this))
+            startAudioFromUri(AlarmPreferences.alarmUri(this), volume)
         }
+    }
+
+    private fun startAudioFromFile(path: String, volume: Float) {
+        val mp = createPlayer(volume)
+        player = mp
+        mp.setDataSource(path)
+        preparePlayer(mp)
+    }
+
+    private fun startAudioFromUri(uri: Uri, volume: Float) {
+        val mp = createPlayer(volume)
+        player = mp
+        mp.setDataSource(this, uri)
+        preparePlayer(mp)
+    }
+
+    private fun createPlayer(volume: Float): MediaPlayer =
+        MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            setWakeMode(this@PisolinoAlarmEngine, PowerManager.PARTIAL_WAKE_LOCK)
+            isLooping = true
+            setVolume(volume, volume)
+        }
+
+    private fun preparePlayer(mp: MediaPlayer) {
         mp.setOnPreparedListener {
             runCatching { it.start() }.onSuccess {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PLAYING").commit()
             }.onFailure { error ->
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("engine_audio", "START_ERROR ${error.javaClass.simpleName}").commit()
-                stopPlayback("Errore riproduzione audio")
+                    .putString("engine_audio", "START_ERROR " + error.javaClass.simpleName).commit()
+                releaseAudioOnly()
             }
         }
         mp.setOnErrorListener { _, what, extra ->
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString("engine_audio", "ERROR what=$what extra=$extra").commit()
-            stopPlayback("Errore riproduzione audio")
+                .putString("engine_audio", "ERROR what=" + what + " extra=" + extra).commit()
+            releaseAudioOnly()
             true
         }
         mp.prepareAsync()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PREPARING").commit()
+    }
+
+    private fun releaseAudioOnly() {
+        runCatching { player?.release() }
+        player = null
     }
 
     private fun startVibration() {
