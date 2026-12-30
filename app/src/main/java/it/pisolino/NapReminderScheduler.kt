@@ -728,7 +728,7 @@ class NapAlarmReceiver : BroadcastReceiver() {
         // Exact alarms are an allowed entry point for starting a foreground service.
         // Audio/vibration must not depend on whether Wear OS allows the Activity to surface.
         try {
-            PisolinoAlarmEngine.start(context, slotIndex = slot, offsetMinutes = offset)
+            PisolinoAlarmEngine.start(context)
         } catch (error: Exception) {
             NapReminderScheduler.recordAlarmFailure(context, slot, error)
             return
