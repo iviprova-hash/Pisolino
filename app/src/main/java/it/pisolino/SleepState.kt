@@ -152,6 +152,33 @@ object SleepState {
             .commit()
     }
 
+    /** Replaces one completed nap record after the user confirms edited timestamps. */
+    fun updateHistoryRecord(context: Context, original: NapRecord, updated: NapRecord): Boolean {
+        if (updated.start <= 0L || updated.end <= updated.start) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastEnd = prefs.getLong(KEY_END, 0L)
+        val lastDuration = prefs.getLong(KEY_LAST, 0L)
+        val records = loadHistory(prefs, lastEnd, lastDuration, now).toMutableList()
+        val index = records.indexOfFirst { it.start == original.start && it.end == original.end }
+        if (index < 0) return false
+
+        records[index] = updated
+        val json = JSONArray()
+        records.sortedByDescending { it.end }.take(NAP_HISTORY_LIMIT).forEach { nap ->
+            json.put(JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration))
+        }
+        val editor = prefs.edit().putString(KEY_HISTORY, json.toString())
+        val isLatest = lastEnd == original.end
+        if (isLatest) {
+            editor.putLong(KEY_END, updated.end)
+                .putLong(KEY_LAST, updated.duration)
+        }
+        val saved = editor.commit()
+        if (saved && isLatest) NapReminderScheduler.schedule(context, updated.end)
+        return saved
+    }
+
     /** Deletes completed nap records and last-nap summary, but never stops a running nap. */
     fun clearHistory(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
