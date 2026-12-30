@@ -530,8 +530,8 @@ object NapReminderScheduler {
             Intent(context, Main::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val body = if (slot == 0) "È tempo del pisolino"
-            else "La finestra di tempo per iniziare il pisolino sta per scadere"
+        val body = if (slot == 0) "È il momento del pisolino"
+            else "La finestra di veglia sta per terminare"
         val notification = Notification.Builder(context, STANDARD_NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Pisolino")
@@ -728,7 +728,7 @@ class NapAlarmReceiver : BroadcastReceiver() {
         // Exact alarms are an allowed entry point for starting a foreground service.
         // Audio/vibration must not depend on whether Wear OS allows the Activity to surface.
         try {
-            PisolinoAlarmEngine.start(context)
+            PisolinoAlarmEngine.start(context, slotIndex = slot, offsetMinutes = offset)
         } catch (error: Exception) {
             NapReminderScheduler.recordAlarmFailure(context, slot, error)
             return
