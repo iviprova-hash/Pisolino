@@ -73,7 +73,7 @@ class PisolinoAlarmEngine : Service() {
 
             val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
             val vibration = mode == AlarmPreferences.Mode.VIBRATE_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
-            if (sound) startAudio(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this))
+            if (sound) startAudio(AlarmPreferences.volume(this))
             if (vibration) startVibration()
             if (!sound && !vibration) {
                 stopPlayback("Modalità silenziosa")
@@ -92,7 +92,7 @@ class PisolinoAlarmEngine : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startAudio(uri: Uri, volume: Float) {
+    private fun startAudio(volume: Float) {
         val mp = MediaPlayer()
         player = mp
         mp.setAudioAttributes(
@@ -102,7 +102,14 @@ class PisolinoAlarmEngine : Service() {
         mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
         mp.isLooping = true
         mp.setVolume(volume, volume)
-        mp.setDataSource(this, uri)
+        val builtinTone = AlarmPreferences.builtinToneId(this)
+        if (builtinTone > 0) {
+            val toneFile = AlarmPreferences.builtinToneFile(this, builtinTone)
+                ?: throw IllegalStateException("Impossibile preparare la suoneria Pisolino")
+            mp.setDataSource(toneFile.absolutePath)
+        } else {
+            mp.setDataSource(this, AlarmPreferences.alarmUri(this))
+        }
         mp.setOnPreparedListener {
             runCatching { it.start() }.onSuccess {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PLAYING").commit()
