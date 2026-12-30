@@ -693,12 +693,17 @@ object NapReminderScheduler {
         if (!AlarmEventPolicy.isDueWithinWindow(
                 now, expectedAt, deferredAt, MAX_ALARM_LATENESS_MS
             )) {
-            setAlarmDeliveryStatus(context, slot,
-                if (now < AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt) - 30_000L)
-                    "Ricevuta ma ignorata · arrivata in anticipo"
-                else "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
-            if (now - AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt) > MAX_ALARM_LATENESS_MS) {
-                markEventDone(context, doneKey)
+            val effectiveTrigger = AlarmEventPolicy.effectiveTrigger(expectedAt, deferredAt)
+            if (now < effectiveTrigger) {
+                // AlarmManager may dispatch a deferred watchdog slightly early. Re-arm at
+                // the persisted deadline instead of consuming the only recovery event.
+                context.getSystemService(AlarmManager::class.java)?.let { manager ->
+                    scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
+                }
+                setAlarmDeliveryStatus(context, slot, "In attesa · controllo avvio sveglia")
+            } else {
+                setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
+                if (now - effectiveTrigger > MAX_ALARM_LATENESS_MS) markEventDone(context, doneKey)
             }
             return false
         }
