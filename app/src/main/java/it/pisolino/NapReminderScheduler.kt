@@ -365,6 +365,13 @@ object NapReminderScheduler {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
                 setReminderScheduleStatus(context, slot, "Reminder programmato · precisione approssimativa (permesso assente)")
             }
+        } catch (error: SecurityException) {
+            try {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setReminderScheduleStatus(context, slot, "Reminder approssimativo · permesso esatto revocato")
+            } catch (fallback: RuntimeException) {
+                setReminderScheduleStatus(context, slot, "Errore reminder: ${fallback.javaClass.simpleName}")
+            }
         } catch (error: RuntimeException) {
             setReminderScheduleStatus(context, slot, "Errore programmazione: ${error.javaClass.simpleName}")
         }
@@ -398,6 +405,13 @@ object NapReminderScheduler {
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
                 setAlarmScheduleStatus(context, slot, "Sveglia programmata · precisione approssimativa")
+            }
+        } catch (error: SecurityException) {
+            try {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
+                setAlarmScheduleStatus(context, slot, "Sveglia approssimativa · permesso esatto revocato")
+            } catch (fallback: RuntimeException) {
+                setAlarmScheduleStatus(context, slot, "Errore sveglia: ${fallback.javaClass.simpleName}")
             }
         } catch (error: RuntimeException) {
             setAlarmScheduleStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
@@ -435,8 +449,10 @@ object NapReminderScheduler {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deferredAt = prefs.getLong(alarmDeferredAtKey(slot), 0L)
         val activeSameEvent = prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
-            prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) == napEnd &&
-            prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) == slot
+            AlarmEventPolicy.isSameEvent(
+                prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L),
+                prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1), napEnd, slot
+            )
         if (activeSameEvent) {
             val startupDeadline = prefs.getLong(KEY_ACTIVE_ALARM_STARTUP_DEADLINE, 0L)
             if (startupDeadline > System.currentTimeMillis()) return
@@ -692,7 +708,7 @@ object NapReminderScheduler {
             val activeSince = prefs.getLong(KEY_ACTIVE_ALARM_STARTED, 0L)
             val activeNapEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
             val activeSlot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
-            if (activeNapEnd != napEnd || activeSlot !in 0..1) {
+            if (!AlarmEventPolicy.isSameEvent(activeNapEnd, activeSlot, napEnd, activeSlot) || activeSlot !in 0..1) {
                 prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false)
                     .remove(KEY_ACTIVE_ALARM_STARTED)
                     .remove(KEY_ACTIVE_ALARM_NAP_END)
