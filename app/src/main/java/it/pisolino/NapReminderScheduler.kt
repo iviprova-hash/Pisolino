@@ -32,6 +32,8 @@ object NapReminderScheduler {
     private const val KEY_REMINDER_SECOND_DONE = "reminder_120_done"
     private const val KEY_ALARM_FIRST_DONE = "alarm_90_done"
     private const val KEY_ALARM_SECOND_DONE = "alarm_120_done"
+    private const val KEY_ALARM_FIRST_RETRIES = "alarm_90_retries"
+    private const val KEY_ALARM_SECOND_RETRIES = "alarm_120_retries"
     private const val KEY_ACTIVE_ALARM = "alarm_active"
     private const val KEY_ACTIVE_ALARM_STARTED = "alarm_active_started"
     private const val MAX_ALARM_LATENESS_MS = 5L * 60L * 1000L
@@ -181,6 +183,8 @@ object NapReminderScheduler {
             .putBoolean(KEY_REMINDER_SECOND_DONE, false)
             .putBoolean(KEY_ALARM_FIRST_DONE, false)
             .putBoolean(KEY_ALARM_SECOND_DONE, false)
+            .putInt(KEY_ALARM_FIRST_RETRIES, 0)
+            .putInt(KEY_ALARM_SECOND_RETRIES, 0)
             .putString(KEY_REMINDER_FIRST_SCHEDULE, "In programmazione")
             .putString(KEY_REMINDER_SECOND_SCHEDULE, "In programmazione")
             .putString(KEY_ALARM_FIRST_SCHEDULE, "In programmazione")
@@ -387,13 +391,19 @@ object NapReminderScheduler {
     ) {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(reminderDoneKey(slot), false)) return
         val trigger = napEnd + (offsetMinutes - leadMinutes) * 60_000L
-        if (trigger > System.currentTimeMillis()) {
-            scheduleReminderEvent(context, manager, napEnd, offsetMinutes, slot, leadMinutes)
-        } else {
-            // restore() also runs when the app returns to the foreground. Never backfill
-            // an expired reminder from onResume: that makes delivery depend on opening the app.
-            markEventDone(context, reminderDoneKey(slot))
-            setReminderDeliveryStatus(context, slot, "Scaduta · non inviata (nessun recupero tardivo)")
+        val now = System.currentTimeMillis()
+        when {
+            trigger > now -> scheduleReminderEvent(context, manager, napEnd, offsetMinutes, slot, leadMinutes)
+            now - trigger <= MAX_ALARM_LATENESS_MS -> {
+                // A foreground restore can race an AlarmManager broadcast that is already
+                // due but not yet dispatched. Re-arm briefly instead of consuming the event.
+                scheduleReminderEvent(context, manager, napEnd, offsetMinutes, slot, leadMinutes)
+                setReminderDeliveryStatus(context, slot, "Ripristino reminder in ritardo · nuovo tentativo")
+            }
+            else -> {
+                markEventDone(context, reminderDoneKey(slot))
+                setReminderDeliveryStatus(context, slot, "Scaduta · non inviata (oltre 5 minuti)")
+            }
         }
     }
 
@@ -403,13 +413,18 @@ object NapReminderScheduler {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
         val trigger = napEnd + offsetMinutes * 60_000L
         val now = System.currentTimeMillis()
-        if (trigger > now) {
-            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
-        } else {
-            // restore() is called from Main.onResume as well as after reboot/update.
-            // A missed alarm is never re-armed just because the user opened the app.
-            markEventDone(context, alarmDoneKey(slot))
-            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (nessun recupero tardivo)")
+        when {
+            trigger > now -> scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
+            now - trigger <= MAX_ALARM_LATENESS_MS -> {
+                // Do not mark an event consumed while its AlarmManager broadcast may still
+                // be queued. Re-arm once; the claim gate prevents duplicate playback.
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + 1_000L)
+                setAlarmDeliveryStatus(context, slot, "Ripristino sveglia in ritardo · nuovo tentativo")
+            }
+            else -> {
+                markEventDone(context, alarmDoneKey(slot))
+                setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (oltre 5 minuti)")
+            }
         }
     }
 
@@ -613,12 +628,21 @@ object NapReminderScheduler {
         // if Android killed the service without a normal shutdown callback.
         if (prefs.getBoolean(KEY_ACTIVE_ALARM, false)) {
             val activeSince = prefs.getLong(KEY_ACTIVE_ALARM_STARTED, 0L)
-            val recoveryWindow = AlarmPreferences.durationMs(context) + 120_000L
-            if (activeSince > 0L && now - activeSince <= recoveryWindow) {
-                markEventDone(context, doneKey)
-                setAlarmDeliveryStatus(context, slot, "Saltata · un altro allarme è ancora attivo")
+            val duration = AlarmPreferences.durationMs(context)
+            val expectedStop = if (activeSince > 0L) activeSince + duration else 0L
+            if (activeSince > 0L && now <= expectedStop + 10_000L) {
+                // Never discard slot 2 just because slot 1 is finishing. Defer it until
+                // the first engine's configured timeout, then let it claim the alarm.
+                val retryAt = maxOf(now + 1_000L, expectedStop + 2_000L)
+                val manager = context.getSystemService(AlarmManager::class.java)
+                if (manager != null) {
+                    scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, retryAt)
+                    setAlarmDeliveryStatus(context, slot, "In attesa · prima sveglia in arresto")
+                }
                 return false
             }
+            // The previous engine should have stopped by its configured timeout.
+            // A surviving flag is stale and must not suppress the next slot.
             prefs.edit().putBoolean(KEY_ACTIVE_ALARM, false).remove(KEY_ACTIVE_ALARM_STARTED).commit()
         }
 
@@ -644,8 +668,29 @@ object NapReminderScheduler {
     }
 
     fun recordAlarmFailure(context: Context, slot: Int, error: Throwable) {
+        if (slot !in 0..1) {
+            releaseAlarmClaim(context)
+            return
+        }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val retryKey = if (slot == 0) KEY_ALARM_FIRST_RETRIES else KEY_ALARM_SECOND_RETRIES
+        val retries = prefs.getInt(retryKey, 0) + 1
+        val napEnd = prefs.getLong(KEY_NAP_END, 0L)
         releaseAlarmClaim(context)
-        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Errore motore audio: ${error.javaClass.simpleName}")
+        if (retries <= 2 && napEnd > 0L) {
+            prefs.edit().putInt(retryKey, retries).putBoolean(alarmDoneKey(slot), false).commit()
+            val config = effectiveSettings(context)
+            val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+            val manager = context.getSystemService(AlarmManager::class.java)
+            if (manager != null) {
+                scheduleAlarmEvent(context, manager, napEnd, offset, slot, System.currentTimeMillis() + 15_000L)
+                setAlarmDeliveryStatus(context, slot,
+                    "Errore ${error.javaClass.simpleName} · nuovo tentativo $retries/2 tra 15 s")
+                return
+            }
+        }
+        markEventDone(context, alarmDoneKey(slot))
+        setAlarmDeliveryStatus(context, slot, "Errore motore audio: ${error.javaClass.simpleName} · tentativi esauriti")
     }
 
     fun recordAlarmUiFailure(context: Context, slot: Int, error: Throwable) {
