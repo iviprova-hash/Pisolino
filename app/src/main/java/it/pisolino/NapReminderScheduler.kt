@@ -429,8 +429,24 @@ object NapReminderScheduler {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
         val trigger = napEnd + offsetMinutes * 60_000L
         val now = System.currentTimeMillis()
-        val deferredAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(alarmDeferredAtKey(slot), 0L)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val deferredAt = prefs.getLong(alarmDeferredAtKey(slot), 0L)
+        val activeSameEvent = prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
+            prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) == napEnd &&
+            prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) == slot
+        if (activeSameEvent) {
+            val expectedStop = prefs.getLong(KEY_ACTIVE_ALARM_EXPECTED_STOP, 0L)
+            if (expectedStop > System.currentTimeMillis()) return
+            // The process died before the engine confirmed the start or outlived its lease.
+            prefs.edit()
+                .putBoolean(KEY_ACTIVE_ALARM, false)
+                .remove(KEY_ACTIVE_ALARM_STARTED)
+                .remove(KEY_ACTIVE_ALARM_NAP_END)
+                .remove(KEY_ACTIVE_ALARM_SLOT)
+                .remove(KEY_ACTIVE_ALARM_EXPECTED_STOP)
+                .putBoolean(alarmDoneKey(slot), false)
+                .commit()
+        }
         val effectiveTrigger = AlarmEventPolicy.effectiveTrigger(trigger, deferredAt)
         when {
             effectiveTrigger > now -> {
@@ -712,7 +728,7 @@ object NapReminderScheduler {
             return false
         }
         prefs.edit()
-            .putBoolean(doneKey, true)
+            .putBoolean(doneKey, false)
             .putBoolean(KEY_ACTIVE_ALARM, true)
             .putLong(KEY_ACTIVE_ALARM_STARTED, now)
             .putLong(KEY_ACTIVE_ALARM_NAP_END, napEnd)
@@ -722,6 +738,16 @@ object NapReminderScheduler {
             .commit()
         setAlarmDeliveryStatus(context, slot, "Motore sveglia in avvio")
         return true
+    }
+
+    @Synchronized
+    fun markAlarmStarted(context: Context, napEnd: Long, slot: Int) {
+        if (slot !in 0..1) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) != napEnd ||
+            prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1) != slot) return
+        prefs.edit().putBoolean(alarmDoneKey(slot), true).commit()
+        setAlarmDeliveryStatus(context, slot, "Motore sveglia avviato")
     }
 
     @Synchronized
