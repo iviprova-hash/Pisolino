@@ -133,7 +133,7 @@ object SleepState {
             .putLong(KEY_END, now)
             .putLong(KEY_LAST, duration)
             .putString(KEY_HISTORY, historyJson.toString())
-            .apply()
+            .commit()
         NapReminderScheduler.schedule(context, now)
     }
 
