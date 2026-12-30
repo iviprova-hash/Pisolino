@@ -79,13 +79,13 @@ class PisolinoAlarmActivity : Activity() {
         try {
             val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
             if (!engineAlreadyStarted) {
-                PisolinoAlarmEngine.start(this, test = isTestScreen, durationOverrideMs = if (isTestScreen) TEST_DURATION_MS else 0L, slot = alarmSlot)
+                PisolinoAlarmEngine.start(this, test = isTestScreen, durationOverrideMs = if (isTestScreen) TEST_DURATION_MS else 0L, slot = alarmSlot, napEnd = napEnd)
             }
             // The foreground engine owns the real alarm timeout. A screen-wake reopen
             // must not restart that timeout and extend the ringing session.
             if (isTestScreen) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
-            NapReminderScheduler.recordAlarmFailure(this, slot, error)
+            if (!isTestScreen) NapReminderScheduler.recordAlarmFailure(this, napEnd, slot, error)
             stopAlarm("Errore di avvio")
         }
     }
