@@ -527,24 +527,36 @@ object NapReminderScheduler {
 
     @Synchronized
     internal fun deliver(context: Context, napEnd: Long, offsetMinutes: Int, slot: Int) {
-        if (slot !in 0..1 || !AlarmPreferences.notificationsEnabled(context)) return
-        val state = SleepState.snapshot(context)
-        if (state.isRunning || state.end != napEnd) return
+        if (slot !in 0..1) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val doneKey = reminderDoneKey(slot)
         if (prefs.getBoolean(doneKey, false)) return
+        if (!AlarmPreferences.notificationsEnabled(context)) {
+            markEventDone(context, doneKey)
+            setReminderDeliveryStatus(context, slot, "Saltata · notifiche Pisolino disattivate")
+            return
+        }
+        val state = SleepState.snapshot(context)
+        if (state.isRunning || state.end != napEnd) {
+            markEventDone(context, doneKey)
+            setReminderDeliveryStatus(context, slot, "Saltata · ciclo non più attivo")
+            return
+        }
 
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager == null) {
+            markEventDone(context, doneKey)
             setReminderDeliveryStatus(context, slot, "Errore: servizio notifiche non disponibile")
             return
         }
         if (!hasNotificationPermission(context)) {
-            setReminderDeliveryStatus(context, slot, "Bloccata: permesso notifiche non concesso")
+            markEventDone(context, doneKey)
+            setReminderDeliveryStatus(context, slot, "Bloccata · permesso notifiche non concesso")
             return
         }
         if (!manager.areNotificationsEnabled()) {
-            setReminderDeliveryStatus(context, slot, "Bloccata: notifiche app disattivate")
+            markEventDone(context, doneKey)
+            setReminderDeliveryStatus(context, slot, "Bloccata · notifiche app disattivate")
             return
         }
 
@@ -552,7 +564,8 @@ object NapReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = manager.getNotificationChannel(STANDARD_NOTIFICATION_CHANNEL)
             if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) {
-                setReminderDeliveryStatus(context, slot, "Bloccata: canale Promemoria disattivato")
+                markEventDone(context, doneKey)
+                setReminderDeliveryStatus(context, slot, "Bloccata · canale Promemoria disattivato")
                 return
             }
         }
