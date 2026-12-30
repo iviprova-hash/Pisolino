@@ -13,6 +13,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -326,14 +328,21 @@ object NapReminderScheduler {
     ) {
         try {
             if (canScheduleExact(context)) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                setReminderScheduleStatus(context, slot, "Reminder programmato con anticipo configurato")
+                // A user-visible reminder must still wake the watch at its configured time.
+                // setExactAndAllowWhileIdle() is rate-limited during Doze; setAlarmClock()
+                // is the correct user-facing exact-alarm path and is not subject to that quota.
+                val show = PendingIntent.getActivity(
+                    context, 940 + slot, Intent(context, Main::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, show), operation)
+                setReminderScheduleStatus(context, slot, "Reminder programmato · sveglia esatta")
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-                setReminderScheduleStatus(context, slot, "Reminder programmato · precisione approssimativa")
+                setReminderScheduleStatus(context, slot, "Reminder programmato · precisione approssimativa (permesso assente)")
             }
         } catch (error: RuntimeException) {
-            setReminderScheduleStatus(context, slot, "Errore: ${error.javaClass.simpleName}")
+            setReminderScheduleStatus(context, slot, "Errore programmazione: ${error.javaClass.simpleName}")
         }
     }
 
@@ -378,11 +387,11 @@ object NapReminderScheduler {
         val trigger = napEnd + (offsetMinutes - leadMinutes) * 60_000L
         if (trigger > System.currentTimeMillis()) {
             scheduleReminderEvent(context, manager, napEnd, offsetMinutes, slot, leadMinutes)
-        } else if (System.currentTimeMillis() - trigger <= RECENT_DELIVERY_WINDOW_MS) {
-            deliver(context, napEnd, offsetMinutes, slot)
         } else {
+            // restore() also runs when the app returns to the foreground. Never backfill
+            // an expired reminder from onResume: that makes delivery depend on opening the app.
             markEventDone(context, reminderDoneKey(slot))
-            setReminderDeliveryStatus(context, slot, "Scaduta · non inviata")
+            setReminderDeliveryStatus(context, slot, "Scaduta · non inviata (nessun recupero tardivo)")
         }
     }
 
@@ -394,16 +403,11 @@ object NapReminderScheduler {
         val now = System.currentTimeMillis()
         if (trigger > now) {
             scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
-        } else if (now - trigger <= MAX_ALARM_LATENESS_MS) {
-            // Wear OS can delay delivery while the watch is idle. If Main resumes
-            // before AlarmManager delivers the broadcast, do not mark the event lost:
-            // re-arm it immediately so NapAlarmReceiver can claim and start the engine.
-            setAlarmScheduleStatus(context, slot, "Recupero sveglia in ritardo")
-            scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, now + 1_000L)
         } else {
-            // Keep the 5-minute limit: do not replay a very old alarm alongside a later one.
+            // restore() is called from Main.onResume as well as after reboot/update.
+            // A missed alarm is never re-armed just because the user opened the app.
             markEventDone(context, alarmDoneKey(slot))
-            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta")
+            setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (nessun recupero tardivo)")
         }
     }
 
@@ -538,25 +542,25 @@ object NapReminderScheduler {
         )
         val body = if (slot == 0) "E il momento del pisolino!"
             else "Sbrigati!la finestra di veglia sta per finire!"
-        val notification = Notification.Builder(context, STANDARD_NOTIFICATION_CHANNEL)
+        val notification = NotificationCompat.Builder(context, STANDARD_NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Pisolino")
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(open)
-            .setCategory(Notification.CATEGORY_REMINDER)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 
         try {
-            manager.notify(reminderRequestCode(slot), notification)
-            if (manager.activeNotifications.any { it.id == reminderRequestCode(slot) }) {
-                markEventDone(context, doneKey)
-                setReminderDeliveryStatus(context, slot, "Notifica anticipata pubblicata")
-                setNotificationStatus(context, "Reminder +$offsetMinutes min pubblicato")
-            } else {
-                setReminderDeliveryStatus(context, slot, "Invio richiesto · non rilevato attivo")
-            }
+            NotificationManagerCompat.from(context).notify(reminderRequestCode(slot), notification)
+            // notify() returning without SecurityException means Android accepted the post.
+            // Wear OS bridging/visual presentation is asynchronous and cannot be inferred here.
+            markEventDone(context, doneKey)
+            setReminderDeliveryStatus(context, slot, "Notifica pubblicata da Android")
+            setNotificationStatus(context, "Reminder +$offsetMinutes min pubblicato da Android")
         } catch (_: SecurityException) {
             setReminderDeliveryStatus(context, slot, "Errore: Android ha negato l'invio")
         } catch (error: RuntimeException) {
@@ -565,21 +569,34 @@ object NapReminderScheduler {
     }
 
     /** Called only by the alarm Activity after AlarmManager has launched it. */
+    fun recordAlarmReceiverReceived(context: Context, slot: Int) {
+        if (slot in 0..1) setAlarmDeliveryStatus(context, slot, "Broadcast ricevuto da Android · verifica evento")
+    }
+
     @Synchronized
     fun claimAlarm(context: Context, napEnd: Long, slot: Int): Boolean {
         if (slot !in 0..1) return false
         val state = SleepState.snapshot(context)
-        if (state.isRunning || state.end != napEnd) return false
+        if (state.isRunning || state.end != napEnd) {
+            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · ciclo non più attivo")
+            return false
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val doneKey = alarmDoneKey(slot)
-        if (prefs.getBoolean(doneKey, false)) return false
+        if (prefs.getBoolean(doneKey, false)) {
+            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · evento già gestito")
+            return false
+        }
 
         // Reject stale deliveries. Never replay a missed earlier alarm after the later window has arrived.
         val config = effectiveSettings(context)
         val offsetMinutes = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
         val expectedAt = napEnd + offsetMinutes * 60_000L
         val now = System.currentTimeMillis()
-        if (now < expectedAt - 30_000L) return false
+        if (now < expectedAt - 30_000L) {
+            setAlarmDeliveryStatus(context, slot, "Ricevuta ma ignorata · arrivata in anticipo")
+            return false
+        }
         if (now - expectedAt > MAX_ALARM_LATENESS_MS) {
             markEventDone(context, doneKey)
             setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
@@ -664,6 +681,7 @@ object NapReminderScheduler {
             "Sveglia +${config.firstWindowMinutes}: ${prefs.getString(KEY_ALARM_FIRST_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_FIRST_DELIVERY, "In attesa")}",
             "Reminder +${config.secondWindowMinutes}: ${prefs.getString(KEY_REMINDER_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_REMINDER_SECOND_DELIVERY, "In attesa")}",
             "Sveglia +${config.secondWindowMinutes}: ${prefs.getString(KEY_ALARM_SECOND_SCHEDULE, "—")} · ${prefs.getString(KEY_ALARM_SECOND_DELIVERY, "In attesa")}",
+            "Permesso allarmi esatti: ${if (canScheduleExact(context)) "ATTIVO" else "ASSENTE"}",
             "Modalità sveglia: ${AlarmPreferences.mode(context).label}",
             "Arresto rapido: ${if (Settings.canDrawOverlays(context)) "apertura su riattivazione autorizzata" else "permesso overlay assente · FERMA nella notifica"}",
             "Motore attivo: ${prefs.getBoolean(KEY_ACTIVE_ALARM, false)}",
@@ -729,6 +747,7 @@ class NapAlarmReceiver : BroadcastReceiver() {
         val offset = intent.getIntExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, 0)
         val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
         if (napEnd <= 0L || slot !in 0..1) return
+        NapReminderScheduler.recordAlarmReceiverReceived(context, slot)
         if (!NapReminderScheduler.claimAlarm(context, napEnd, slot)) return
 
         // Exact alarms are an allowed entry point for starting a foreground service.
