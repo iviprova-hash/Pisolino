@@ -87,6 +87,7 @@ object SleepState {
     }
 
     /** Starts or ends a nap. Kept for the app's single toggle control. */
+    @Synchronized
     fun toggle(context: Context, now: Long = System.currentTimeMillis()): Snapshot {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return if (prefs.getLong(KEY_START, 0L) == 0L) {
@@ -99,6 +100,7 @@ object SleepState {
     }
 
     /** Idempotent start operation for Tile clicks: duplicate requests cannot stop a nap. */
+    @Synchronized
     fun startNap(context: Context, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getLong(KEY_START, 0L) != 0L) return
@@ -108,6 +110,7 @@ object SleepState {
     }
 
     /** Idempotent stop operation for Tile clicks: duplicate requests cannot restart a nap. */
+    @Synchronized
     fun stopNap(context: Context, now: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val start = prefs.getLong(KEY_START, 0L)
