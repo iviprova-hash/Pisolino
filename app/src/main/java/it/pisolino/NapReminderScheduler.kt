@@ -428,12 +428,19 @@ object NapReminderScheduler {
         if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(alarmDoneKey(slot), false)) return
         val trigger = napEnd + offsetMinutes * 60_000L
         val now = System.currentTimeMillis()
+        val deferredAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(alarmDeferredAtKey(slot), 0L)
+        val effectiveTrigger = if (deferredAt > 0L) deferredAt else trigger
         when {
-            trigger > now -> scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
-            now - trigger <= MAX_ALARM_LATENESS_MS -> {
-                // Keep the original deadline. AlarmManager dispatches a past-due alarm
-                // promptly; moving it to now+1s on every foreground restore can starve it.
-                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, trigger)
+            effectiveTrigger > now -> {
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
+                if (deferredAt > 0L) {
+                    setAlarmDeliveryStatus(context, slot, "Seconda sveglia rinviata · in attesa")
+                }
+            }
+            now - effectiveTrigger <= MAX_ALARM_LATENESS_MS -> {
+                // Preserve the actual deferred deadline across onResume(), settings changes and reboot.
+                scheduleAlarmEvent(context, manager, napEnd, offsetMinutes, slot, effectiveTrigger)
                 setAlarmDeliveryStatus(context, slot, "Ripristino sveglia in ritardo · nuovo tentativo")
             }
             else -> {
@@ -650,7 +657,8 @@ object NapReminderScheduler {
         }
         val deferredAtKey = alarmDeferredAtKey(slot)
         val deferredAt = prefs.getLong(deferredAtKey, 0L)
-        val isValidDeferredDelivery = deferredAt > 0L && now >= deferredAt - 2_000L
+        val isValidDeferredDelivery = deferredAt > 0L &&
+            now >= deferredAt - 2_000L && now - deferredAt <= MAX_ALARM_LATENESS_MS
         if (now - expectedAt > MAX_ALARM_LATENESS_MS && !isValidDeferredDelivery) {
             markEventDone(context, doneKey)
             setAlarmDeliveryStatus(context, slot, "Scaduta · non riprodotta (ritardo oltre 5 minuti)")
