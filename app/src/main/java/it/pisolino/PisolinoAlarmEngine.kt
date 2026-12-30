@@ -34,8 +34,6 @@ class PisolinoAlarmEngine : Service() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
-    private var alarmSlotIndex = -1
-    private var alarmOffsetMinutes = -1
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -49,8 +47,6 @@ class PisolinoAlarmEngine : Service() {
 
         started = true
         val test = intent.getBooleanExtra(EXTRA_TEST, false)
-        alarmSlotIndex = intent.getIntExtra(EXTRA_SLOT_INDEX, -1)
-        alarmOffsetMinutes = intent.getIntExtra(EXTRA_OFFSET_MINUTES, -1)
         val mode = AlarmPreferences.mode(this)
         val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
         val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)
@@ -73,22 +69,7 @@ class PisolinoAlarmEngine : Service() {
 
             val sound = mode == AlarmPreferences.Mode.SOUND_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
             val vibration = mode == AlarmPreferences.Mode.VIBRATE_ONLY || mode == AlarmPreferences.Mode.SOUND_AND_VIBRATE
-            if (sound) {
-                try {
-                    startAudio(AlarmPreferences.volume(this))
-                } catch (error: Exception) {
-                    // A ringtone/file error must never prevent the independent vibration channel.
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putString("engine_audio", "SOURCE_ERROR " + error.javaClass.simpleName + ": " + (error.message ?: ""))
-                        .commit()
-                    runCatching { startAudioFromUri(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this)) }
-                        .onFailure { fallback ->
-                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                .putString("engine_audio", "FALLBACK_ERROR " + fallback.javaClass.simpleName)
-                                .commit()
-                        }
-                }
-            }
+            if (sound) startAudio(AlarmPreferences.alarmUri(this), AlarmPreferences.volume(this))
             if (vibration) startVibration()
             if (!sound && !vibration) {
                 stopPlayback("Modalità silenziosa")
@@ -107,65 +88,34 @@ class PisolinoAlarmEngine : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startAudio(volume: Float) {
-        val builtinTone = AlarmPreferences.builtinToneId(this)
-        if (builtinTone > 0) {
-            val toneFile = AlarmPreferences.builtinToneFile(this, builtinTone)
-            if (toneFile != null) startAudioFromFile(toneFile.absolutePath, volume)
-            else startAudioFromUri(AlarmPreferences.alarmUri(this), volume)
-        } else {
-            startAudioFromUri(AlarmPreferences.alarmUri(this), volume)
-        }
-    }
-
-    private fun startAudioFromFile(path: String, volume: Float) {
-        val mp = createPlayer(volume)
+    private fun startAudio(uri: Uri, volume: Float) {
+        val mp = MediaPlayer()
         player = mp
-        mp.setDataSource(path)
-        preparePlayer(mp)
-    }
-
-    private fun startAudioFromUri(uri: Uri, volume: Float) {
-        val mp = createPlayer(volume)
-        player = mp
+        mp.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        )
+        mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
+        mp.isLooping = true
+        mp.setVolume(volume, volume)
         mp.setDataSource(this, uri)
-        preparePlayer(mp)
-    }
-
-    private fun createPlayer(volume: Float): MediaPlayer =
-        MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-            )
-            setWakeMode(this@PisolinoAlarmEngine, PowerManager.PARTIAL_WAKE_LOCK)
-            isLooping = true
-            setVolume(volume, volume)
-        }
-
-    private fun preparePlayer(mp: MediaPlayer) {
         mp.setOnPreparedListener {
             runCatching { it.start() }.onSuccess {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PLAYING").commit()
             }.onFailure { error ->
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("engine_audio", "START_ERROR " + error.javaClass.simpleName).commit()
-                releaseAudioOnly()
+                    .putString("engine_audio", "START_ERROR ${error.javaClass.simpleName}").commit()
+                stopPlayback("Errore riproduzione audio")
             }
         }
         mp.setOnErrorListener { _, what, extra ->
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString("engine_audio", "ERROR what=" + what + " extra=" + extra).commit()
-            releaseAudioOnly()
+                .putString("engine_audio", "ERROR what=$what extra=$extra").commit()
+            stopPlayback("Errore riproduzione audio")
             true
         }
         mp.prepareAsync()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_audio", "PREPARING").commit()
-    }
-
-    private fun releaseAudioOnly() {
-        runCatching { player?.release() }
-        player = null
     }
 
     private fun startVibration() {
@@ -222,8 +172,6 @@ class PisolinoAlarmEngine : Service() {
         val openIntent = Intent(this, PisolinoAlarmActivity::class.java)
             .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
             .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
-            .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, alarmSlotIndex)
-            .putExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, alarmOffsetMinutes)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openPendingIntent = PendingIntent.getActivity(
             this, NOTIFICATION_OPEN_REQUEST, openIntent,
@@ -312,22 +260,12 @@ class PisolinoAlarmEngine : Service() {
         private const val ACTION_STOP = "it.pisolino.alarm.STOP"
         private const val EXTRA_TEST = "extra_engine_test"
         private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
-        private const val EXTRA_SLOT_INDEX = "extra_engine_slot_index"
-        private const val EXTRA_OFFSET_MINUTES = "extra_engine_offset_minutes"
 
-        fun start(
-            context: Context,
-            test: Boolean = false,
-            durationOverrideMs: Long = 0L,
-            slotIndex: Int = -1,
-            offsetMinutes: Int = -1
-        ) {
+        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L) {
             val intent = Intent(context, PisolinoAlarmEngine::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TEST, test)
                 .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
-                .putExtra(EXTRA_SLOT_INDEX, slotIndex)
-                .putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
