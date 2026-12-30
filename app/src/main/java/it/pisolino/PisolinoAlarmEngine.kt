@@ -117,7 +117,8 @@ class PisolinoAlarmEngine : Service() {
             handler.postDelayed({ stopPlayback("Limite durata raggiunto") }, duration)
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putBoolean("engine_active", true)
-                .putString("engine_state", if (test) "Test allarme attivo" else "Allarme attivo")
+                .putBoolean("engine_output_confirmed", false)
+                .putString("engine_state", if (test) "Test in preparazione" else "Allarme in preparazione")
                 .putLong("engine_duration", duration).commit()
         } catch (error: Exception) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -201,6 +202,12 @@ class PisolinoAlarmEngine : Service() {
         outputConfirmed = true
         outputStartTimeout?.let(handler::removeCallbacks)
         outputStartTimeout = null
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("engine_active", true)
+            .putBoolean("engine_output_confirmed", true)
+            .putString("engine_state", "Allarme attivo · uscita confermata")
+            .putLong("engine_output_started", System.currentTimeMillis())
+            .commit()
         if (napEnd > 0L && slot in 0..1) {
             NapReminderScheduler.markAlarmStarted(this, napEnd, slot)
         }
@@ -311,6 +318,7 @@ class PisolinoAlarmEngine : Service() {
         sessionGeneration++
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("engine_active", false)
+            .putBoolean("engine_output_confirmed", false)
             .putString("engine_state", reason)
             .putString("engine_audio", "STOPPED")
             .putString("engine_vibration", "STOPPED")
@@ -358,6 +366,7 @@ class PisolinoAlarmEngine : Service() {
         fun stop(context: Context, reason: String = "Fermata dall'utente") {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("engine_active", false)
+                .putBoolean("engine_output_confirmed", false)
                 .putString("engine_state", reason)
                 .putString("engine_audio", "STOPPED")
                 .putString("engine_vibration", "STOPPED")
