@@ -34,6 +34,8 @@ class PisolinoAlarmEngine : Service() {
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
+    private var alarmSlotIndex = -1
+    private var alarmOffsetMinutes = -1
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -47,6 +49,8 @@ class PisolinoAlarmEngine : Service() {
 
         started = true
         val test = intent.getBooleanExtra(EXTRA_TEST, false)
+        alarmSlotIndex = intent.getIntExtra(EXTRA_SLOT_INDEX, -1)
+        alarmOffsetMinutes = intent.getIntExtra(EXTRA_OFFSET_MINUTES, -1)
         val mode = AlarmPreferences.mode(this)
         val durationOverride = intent.getLongExtra(EXTRA_DURATION_OVERRIDE, 0L)
         val duration = if (durationOverride > 0L) durationOverride else AlarmPreferences.durationMs(this)
@@ -172,6 +176,8 @@ class PisolinoAlarmEngine : Service() {
         val openIntent = Intent(this, PisolinoAlarmActivity::class.java)
             .putExtra(PisolinoAlarmActivity.EXTRA_ALARM_CLAIMED, true)
             .putExtra(PisolinoAlarmActivity.EXTRA_ENGINE_ALREADY_STARTED, true)
+            .putExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, alarmSlotIndex)
+            .putExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, alarmOffsetMinutes)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openPendingIntent = PendingIntent.getActivity(
             this, NOTIFICATION_OPEN_REQUEST, openIntent,
@@ -260,12 +266,22 @@ class PisolinoAlarmEngine : Service() {
         private const val ACTION_STOP = "it.pisolino.alarm.STOP"
         private const val EXTRA_TEST = "extra_engine_test"
         private const val EXTRA_DURATION_OVERRIDE = "extra_engine_duration_override"
+        private const val EXTRA_SLOT_INDEX = "extra_engine_slot_index"
+        private const val EXTRA_OFFSET_MINUTES = "extra_engine_offset_minutes"
 
-        fun start(context: Context, test: Boolean = false, durationOverrideMs: Long = 0L) {
+        fun start(
+            context: Context,
+            test: Boolean = false,
+            durationOverrideMs: Long = 0L,
+            slotIndex: Int = -1,
+            offsetMinutes: Int = -1
+        ) {
             val intent = Intent(context, PisolinoAlarmEngine::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TEST, test)
                 .putExtra(EXTRA_DURATION_OVERRIDE, durationOverrideMs)
+                .putExtra(EXTRA_SLOT_INDEX, slotIndex)
+                .putExtra(EXTRA_OFFSET_MINUTES, offsetMinutes)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }
