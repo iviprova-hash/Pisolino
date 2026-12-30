@@ -84,7 +84,13 @@ class PisolinoAlarmActivity : Activity() {
         try {
             val engineAlreadyStarted = intent.getBooleanExtra(EXTRA_ENGINE_ALREADY_STARTED, false)
             if (!engineAlreadyStarted) {
-                PisolinoAlarmEngine.start(this, test = isTest, durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L)
+                PisolinoAlarmEngine.start(
+                    this,
+                    test = isTest,
+                    durationOverrideMs = if (isTest) TEST_DURATION_MS else 0L,
+                    slotIndex = slot,
+                    offsetMinutes = intent.getIntExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, -1)
+                )
             }
             if (isTest) handler.postDelayed({ stopAlarm("Arresto automatico") }, TEST_DURATION_MS)
         } catch (error: Exception) {
@@ -104,7 +110,16 @@ class PisolinoAlarmActivity : Activity() {
     }
 
     private fun renderAlarmUi(isTest: Boolean) {
-        val slot = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        val configuredWindows = NapReminderScheduler.configuredWindowMinutes(this)
+        val offset = intent.getIntExtra(NapReminderScheduler.EXTRA_OFFSET_MINUTES, -1)
+        val slotExtra = intent.getIntExtra(NapReminderScheduler.EXTRA_SLOT_INDEX, -1)
+        // Recover the slot when an Ongoing Activity entry point omitted its extras.
+        val slot = when {
+            slotExtra in 0..1 -> slotExtra
+            offset == configuredWindows.second -> 1
+            offset == configuredWindows.first -> 0
+            else -> -1
+        }
         val accent = if (slot == 1) Color.rgb(245, 76, 82) else Color.rgb(40, 145, 255)
         val mode = AlarmPreferences.mode(this)
         val vibrationOn = mode == AlarmPreferences.Mode.VIBRATE_ONLY ||
@@ -128,14 +143,25 @@ class PisolinoAlarmActivity : Activity() {
         handler.removeCallbacks(clockTick)
         handler.post(clockTick)
 
-        root.addView(TextView(this).apply {
-            text = "👶  Pisolino"
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        titleRow.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_baby_face)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Bambino"
+        }, LinearLayout.LayoutParams(dp(19), dp(19)))
+        titleRow.addView(TextView(this).apply {
+            text = "Pisolino"
             textSize = 14f
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             includeFontPadding = false
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(-1, dp(21)))
+            setPadding(dp(5), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, dp(21)))
+        root.addView(titleRow, LinearLayout.LayoutParams(-1, dp(21)))
 
         val divider = View(this).apply { setBackgroundColor(0xFF26343C.toInt()) }
         root.addView(divider, LinearLayout.LayoutParams(dp(112), dp(1)).apply {
