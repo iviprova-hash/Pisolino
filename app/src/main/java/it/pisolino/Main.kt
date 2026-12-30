@@ -853,16 +853,18 @@ class Main : Activity() {
             setPadding(0, dp(5), 0, dp(8))
         })
 
-        val startButton = actionButton("Inizio · %02d:%02d".format(startHour, startMinute)) {
+        lateinit var startButton: Button
+        lateinit var endButton: Button
+        startButton = actionButton("Inizio · %02d:%02d".format(startHour, startMinute)) {
             TimePickerDialog(this, { _, hour, minute ->
                 startHour = hour; startMinute = minute
-                it.text = "Inizio · %02d:%02d".format(startHour, startMinute)
+                startButton.text = "Inizio · %02d:%02d".format(startHour, startMinute)
             }, startHour, startMinute, true).show()
         }
-        val endButton = actionButton("Fine · %02d:%02d".format(endHour, endMinute)) {
+        endButton = actionButton("Fine · %02d:%02d".format(endHour, endMinute)) {
             TimePickerDialog(this, { _, hour, minute ->
                 endHour = hour; endMinute = minute
-                it.text = "Fine · %02d:%02d".format(endHour, endMinute)
+                endButton.text = "Fine · %02d:%02d".format(endHour, endMinute)
             }, endHour, endMinute, true).show()
         }
         content.addView(startButton, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
