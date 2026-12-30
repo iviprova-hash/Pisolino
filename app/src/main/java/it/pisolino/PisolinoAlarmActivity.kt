@@ -246,7 +246,7 @@ class PisolinoAlarmActivity : Activity() {
         private fun drawSleepTitle(canvas: Canvas, accentColor: Int) {
             paint.style = Paint.Style.FILL
             paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            paint.textSize = 27f
+            paint.textSize = 32f
             paint.textAlign = Paint.Align.LEFT
             val leftText = "zZz "
             val title = "Pisolino"
@@ -256,13 +256,13 @@ class PisolinoAlarmActivity : Activity() {
             val rightWidth = paint.measureText(rightText)
             var x = 200f - (leftWidth + titleWidth + rightWidth) / 2f
             paint.color = accentColor
-            canvas.drawText(leftText, x, 130f, paint)
+            canvas.drawText(leftText, x, 157f, paint)
             x += leftWidth
             paint.color = white
-            canvas.drawText(title, x, 130f, paint)
+            canvas.drawText(title, x, 157f, paint)
             x += titleWidth
             paint.color = accentColor
-            canvas.drawText(rightText, x, 130f, paint)
+            canvas.drawText(rightText, x, 157f, paint)
         }
 
         private fun drawSleepingBaby(canvas: Canvas, cx: Float, cy: Float, accentColor: Int) {
@@ -332,27 +332,17 @@ class PisolinoAlarmActivity : Activity() {
             paint.strokeWidth = 2.4f
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            // Small vibration waves only: no phone/watch silhouette.
-            val leftOuter = Path().apply {
-                moveTo(cx - 8f, cy - 17f)
-                cubicTo(cx - 20f, cy - 8f, cx - 20f, cy + 8f, cx - 8f, cy + 17f)
+            // One small, continuous white zig-zag with three peaks.
+            val shock = Path().apply {
+                moveTo(cx - 15f, cy + 5f)
+                lineTo(cx - 10f, cy - 5f)
+                lineTo(cx - 5f, cy + 5f)
+                lineTo(cx, cy - 5f)
+                lineTo(cx + 5f, cy + 5f)
+                lineTo(cx + 10f, cy - 5f)
+                lineTo(cx + 15f, cy + 5f)
             }
-            val leftInner = Path().apply {
-                moveTo(cx - 2f, cy - 11f)
-                cubicTo(cx - 9f, cy - 5f, cx - 9f, cy + 5f, cx - 2f, cy + 11f)
-            }
-            val rightInner = Path().apply {
-                moveTo(cx + 2f, cy - 11f)
-                cubicTo(cx + 9f, cy - 5f, cx + 9f, cy + 5f, cx + 2f, cy + 11f)
-            }
-            val rightOuter = Path().apply {
-                moveTo(cx + 8f, cy - 17f)
-                cubicTo(cx + 20f, cy - 8f, cx + 20f, cy + 8f, cx + 8f, cy + 17f)
-            }
-            canvas.drawPath(leftOuter, paint)
-            canvas.drawPath(leftInner, paint)
-            canvas.drawPath(rightInner, paint)
-            canvas.drawPath(rightOuter, paint)
+            canvas.drawPath(shock, paint)
         }
 
         override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
