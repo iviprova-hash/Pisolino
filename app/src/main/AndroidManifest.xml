@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <application android:allowBackup="false" android:icon="@drawable/ic_pisolino" android:label="Pisolino" android:theme="@style/AppTheme">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <activity
@@ -30,6 +31,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
         <service android:name=".PisolinoAlarmEngine" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".NapAlarmKeepAliveService" android:exported="false" android:foregroundServiceType="systemExempted" />
         <receiver android:name=".NapReminderReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapAlarmReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".NapAlarmStopReceiver" android:enabled="true" android:exported="false" />
