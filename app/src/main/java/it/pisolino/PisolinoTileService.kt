@@ -96,43 +96,43 @@ class PisolinoTileService : TileService() {
                         column(
                             text(status.layoutString, typography = TITLE_MEDIUM),
                             spacer(height = 3f.dp),
-                            // Three 52dp columns keep the complete content inside the
-                            // circular safe area of the 40mm watch display.
+                            // Three equal 48dp columns (144dp total) leave a safe
+                            // horizontal margin inside the 40mm circular display.
                             row(
                                 column(
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = MOON_ID),
-                                        width = 48f.dp,
-                                        height = 48f.dp,
+                                        width = 44f.dp,
+                                        height = 44f.dp,
                                         colors = darkButtonColors,
                                         iconContent = { icon(moonIcon, width = 27.5f.dp, height = 27.5f.dp, tintColor = LayoutColor(0xFF9AAEFF.toInt())) }
                                     ),
                                     text(nextNap.replace(" / ", "\n").layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 52f.dp,
+                                    width = 48f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 column(
                                     iconButton(
                                         onClick = clickable(action = loadAction(), id = SUN_ID),
-                                        width = 48f.dp,
-                                        height = 48f.dp,
+                                        width = 44f.dp,
+                                        height = 44f.dp,
                                         colors = darkButtonColors,
-                                        iconContent = { icon(sunIcon, width = 27.5f.dp, height = 27.5f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
+                                        iconContent = { icon(sunIcon, width = 25f.dp, height = 25f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
                                     text(sinceLast.layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 52f.dp,
+                                    width = 48f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 column(
                                     iconButton(
                                         onClick = editorClickable,
-                                        width = 48f.dp,
-                                        height = 48f.dp,
+                                        width = 44f.dp,
+                                        height = 44f.dp,
                                         colors = darkButtonColors,
-                                        iconContent = { icon(diaperIcon, width = 31.25f.dp, height = 31.25f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
+                                        iconContent = { icon(diaperIcon, width = 29f.dp, height = 29f.dp, tintColor = LayoutColor(0xFFFF8F9C.toInt())) }
                                     ),
                                     text(diaperElapsed.layoutString, typography = BODY_MEDIUM, maxLines = 2),
-                                    width = 52f.dp,
+                                    width = 48f.dp,
                                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER
                                 ),
                                 verticalAlignment = androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
