@@ -7,6 +7,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import androidx.wear.tiles.TileService
 
 /** Shared state used by the app and the Wear OS Tile. */
 object SleepState {
@@ -107,6 +108,7 @@ object SleepState {
         // Commit running state before cancellation so racing receivers suppress delivery.
         prefs.edit().putLong(KEY_START, now).commit()
         NapReminderScheduler.cancel(context)
+        requestTileUpdate(context)
     }
 
     /** Idempotent stop operation for Tile clicks: duplicate requests cannot restart a nap. */
@@ -138,6 +140,7 @@ object SleepState {
             .putString(KEY_HISTORY, historyJson.toString())
             .commit()
         NapReminderScheduler.schedule(context, now)
+        requestTileUpdate(context)
     }
 
     /** Records a diaper change immediately from the Tile baby-face button. */
@@ -145,6 +148,7 @@ object SleepState {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_DIAPER_LAST, now)
             .commit()
+        requestTileUpdate(context)
     }
 
     /** Stores a manually selected elapsed time since the last diaper change. */
@@ -153,6 +157,7 @@ object SleepState {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_DIAPER_LAST, (now - safeElapsed).coerceAtLeast(0L))
             .commit()
+        requestTileUpdate(context)
     }
 
     /** Replaces one completed nap record after the user confirms edited timestamps. */
@@ -179,6 +184,7 @@ object SleepState {
         }
         val saved = editor.commit()
         if (saved && isLatest) NapReminderScheduler.schedule(context, updated.end)
+        if (saved) requestTileUpdate(context)
         return saved
     }
 
@@ -187,6 +193,7 @@ object SleepState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().remove(KEY_HISTORY).remove(KEY_END).remove(KEY_LAST).commit()
         NapReminderScheduler.cancel(context)
+        requestTileUpdate(context)
     }
 
     fun cleanupExpiredHistory(context: Context) {
@@ -245,6 +252,10 @@ object SleepState {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private fun requestTileUpdate(context: Context) {
+        runCatching { TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java) }
     }
 
     fun formatClock(timestamp: Long): String =

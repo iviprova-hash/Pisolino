@@ -68,7 +68,28 @@ class Main : Activity() {
         super.onResume()
         NapReminderScheduler.restore(this)
         render()
+        requestTileUpdate()
         promptExactAlarmPermissionIfNeeded()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // An alarm stop must always return to the app's home screen, not a stale
+        // history/settings screen that happened to be open before the alarm.
+        showingHistory = false
+        editingHistory = false
+        showingAlarmSettings = false
+        showingAlarmTest = false
+        showingRingtoneSettings = false
+        render()
+        requestTileUpdate()
+    }
+
+    private fun requestTileUpdate() {
+        runCatching {
+            TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

@@ -1,4 +1,5 @@
-name: Android build # Triggered for alarm screen redesign verification
+name: Android build # Pisolino verification
+run-name: Pisolino · ${{ github.event.head_commit.message || 'Build manuale' }}
 
 on:
   push:

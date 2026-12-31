@@ -38,7 +38,13 @@ class PisolinoAlarmActivity : Activity() {
 
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            stopAlarm(intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta da nuovo pisolino")
+            // The sender already stopped the engine. Only close this screen;
+            // the sender owns navigation when the stop originates in a notification.
+            stopAlarm(
+                intent.getStringExtra(EXTRA_STOP_REASON) ?: "Interrotta da nuovo pisolino",
+                stopEngine = false,
+                navigateHome = false
+            )
         }
     }
 
@@ -114,11 +120,16 @@ class PisolinoAlarmActivity : Activity() {
         }
     }
 
-    private fun stopAlarm(reason: String) {
+    private fun stopAlarm(
+        reason: String,
+        stopEngine: Boolean = true,
+        navigateHome: Boolean = true
+    ) {
         if (stopped) return
         stopped = true
         handler.removeCallbacksAndMessages(null)
-        PisolinoAlarmEngine.stop(this, reason)
+        if (stopEngine) PisolinoAlarmEngine.stop(this, reason)
+        if (navigateHome) returnToMain(this)
         finish()
     }
 
@@ -377,6 +388,20 @@ class PisolinoAlarmActivity : Activity() {
         const val EXTRA_ENGINE_ALREADY_STARTED = "extra_alarm_engine_already_started"
         const val EXTRA_STOP_REASON = "extra_alarm_stop_reason"
         private const val TEST_DURATION_MS = 20_000L
+
+        /** Return to Pisolino home after a user-visible alarm stop and refresh the Tile. */
+        fun returnToMain(context: Context) {
+            runCatching {
+                androidx.wear.tiles.TileService.getUpdater(context)
+                    .requestUpdate(PisolinoTileService::class.java)
+            }
+            val home = Intent(context, Main::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            runCatching { context.startActivity(home) }
+        }
 
         fun launchTest(context: Context) {
             context.startActivity(
