@@ -928,31 +928,21 @@ class Main : Activity() {
             LinearLayout.LayoutParams(dp(44), dp(44)))
         controls.addView(makeRoundButton(AppIcon.CHECK, "Conferma modifica",
             Color.rgb(37, 91, 77), Color.rgb(190, 255, 225)) {
-            val newStart = Calendar.getInstance().apply {
-                timeInMillis = nap.start
-                set(Calendar.HOUR_OF_DAY, startHour)
-                set(Calendar.MINUTE, startMinute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            val endCal = Calendar.getInstance().apply {
-                timeInMillis = nap.end
-                set(Calendar.HOUR_OF_DAY, endHour)
-                set(Calendar.MINUTE, endMinute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= newStart) add(Calendar.DAY_OF_YEAR, 1)
-            }
-            val newEnd = endCal.timeInMillis
-            val updated = SleepState.NapRecord(newStart, newEnd, (newEnd - newStart).coerceAtLeast(0L))
+            val (newStart, newEnd) = HistoryRules.editedTimes(
+                nap.start, startHour, startMinute, endHour, endMinute
+            )
+            val updated = SleepState.NapRecord(newStart, newEnd, newEnd - newStart)
             if (SleepState.updateHistoryRecord(this, nap, updated)) {
                 TileService.getUpdater(this).requestUpdate(PisolinoTileService::class.java)
                 dialog.dismiss()
                 editingHistory = false
                 renderHistory()
             } else {
-                dialog.dismiss()
-                renderHistory()
+                android.widget.Toast.makeText(
+                    this,
+                    "Orari non validi, sovrapposti o non modificabili durante una sveglia attiva. Durata massima 14 ore.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(22) })
         content.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })

@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.VibrationEffect
+import android.os.VibrationAttributes
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.os.PowerManager
@@ -142,7 +143,13 @@ class PisolinoAlarmEngine : Service() {
         mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
         mp.isLooping = true
         mp.setVolume(volume, volume)
-        mp.setDataSource(this, uri)
+        val selectedUriReadable = runCatching {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true
+        }.getOrDefault(false)
+        val defaultUri = AlarmPreferences.defaultAlarmUri()
+        val sourceUri = if (selectedUriReadable) uri else defaultUri
+        if (sourceUri == Uri.EMPTY) throw IllegalStateException("Nessuna suoneria di sistema disponibile")
+        mp.setDataSource(this, sourceUri)
         mp.setOnPreparedListener {
             if (callbackGeneration != sessionGeneration) return@setOnPreparedListener
             runCatching { it.start() }.onSuccess {
@@ -175,8 +182,20 @@ class PisolinoAlarmEngine : Service() {
         val v = vibrator
         if (v?.hasVibrator() == true) {
             val pattern = longArrayOf(0, 650, 350, 650, 350, 900)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
-            else @Suppress("DEPRECATION") v.vibrate(pattern, 0)
+            if (Build.VERSION.SDK_INT >= 33) {
+                v.vibrate(
+                    VibrationEffect.createWaveform(pattern, 0),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(
+                    VibrationEffect.createWaveform(pattern, 0),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(pattern, 0)
+            }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("engine_vibration", "STARTED").commit()
             return true
         }
@@ -364,6 +383,8 @@ class PisolinoAlarmEngine : Service() {
         }
 
         fun stop(context: Context, reason: String = "Fermata dall'utente") {
+            // A manual stop consumes the event so the startup watchdog cannot replay it.
+            NapReminderScheduler.dismissActiveAlarm(context)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("engine_active", false)
                 .putBoolean("engine_output_confirmed", false)
@@ -403,6 +424,7 @@ class NapAlarmStopReceiver : BroadcastReceiver() {
                 .setPackage(context.packageName)
                 .putExtra(PisolinoAlarmActivity.EXTRA_STOP_REASON, reason)
         )
+        PisolinoAlarmActivity.returnToMain(context)
     }
 
     companion object {

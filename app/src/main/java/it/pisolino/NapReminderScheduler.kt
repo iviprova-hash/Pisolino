@@ -228,6 +228,67 @@ object NapReminderScheduler {
         syncKeepAlive(context)
     }
 
+    /** True when a completed nap's pending events can safely be retargeted. */
+    @Synchronized
+    fun canRescheduleHistoryEdit(context: Context, oldNapEnd: Long): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val scheduledEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (scheduledEnd > 0L && scheduledEnd != oldNapEnd) return false
+        return !(prefs.getBoolean(KEY_ACTIVE_ALARM, false) &&
+            prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L) == oldNapEnd)
+    }
+
+    /** Retarget pending events without resetting completed deliveries or replaying past events. */
+    @Synchronized
+    fun rescheduleAfterHistoryEdit(context: Context, oldNapEnd: Long, newNapEnd: Long): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val scheduledEnd = prefs.getLong(KEY_NAP_END, 0L)
+        if (scheduledEnd <= 0L) return true
+        if (scheduledEnd != oldNapEnd || !canRescheduleHistoryEdit(context, oldNapEnd)) return false
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return false
+
+        cancelAlarmEvents(context)
+        cancelReminderEvents(context)
+        context.getSystemService(NotificationManager::class.java)?.apply {
+            cancel(REMINDER_FIRST_ID)
+            cancel(REMINDER_SECOND_ID)
+        }
+        val config = effectiveSettings(context)
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_NAP_END, newNapEnd)
+            .putLong(KEY_ALARM_FIRST_DEFERRED_AT, 0L)
+            .putLong(KEY_ALARM_SECOND_DEFERRED_AT, 0L)
+            .putInt(KEY_ALARM_FIRST_RETRIES, 0)
+            .putInt(KEY_ALARM_SECOND_RETRIES, 0)
+            .commit()
+
+        for (slot in 0..1) {
+            val offset = if (slot == 0) config.firstWindowMinutes else config.secondWindowMinutes
+            if (!prefs.getBoolean(alarmDoneKey(slot), false)) {
+                val trigger = newNapEnd + offset * 60_000L
+                if (trigger > now) scheduleAlarmEvent(context, manager, newNapEnd, offset, slot)
+                else {
+                    markEventDone(context, alarmDoneKey(slot))
+                    setAlarmDeliveryStatus(context, slot, "Scaduta dopo modifica storico · non riprodotta")
+                }
+            }
+            if (AlarmPreferences.notificationsEnabled(context) &&
+                !prefs.getBoolean(reminderDoneKey(slot), false)) {
+                val trigger = newNapEnd + (offset - config.reminderLeadMinutes) * 60_000L
+                if (trigger > now) scheduleReminderEvent(context, manager, newNapEnd, offset, slot, config.reminderLeadMinutes)
+                else {
+                    markEventDone(context, reminderDoneKey(slot))
+                    setReminderDeliveryStatus(context, slot, "Scaduta dopo modifica storico · non inviata")
+                }
+            } else if (!AlarmPreferences.notificationsEnabled(context)) {
+                setReminderScheduleStatus(context, slot, "Non programmata · notifiche OFF")
+            }
+        }
+        updateSchedulingSummary(context)
+        syncKeepAlive(context)
+        return true
+    }
+
     @Synchronized
     fun cancel(context: Context) {
         cancelAllEvents(context)

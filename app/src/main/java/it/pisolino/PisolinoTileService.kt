@@ -42,11 +42,26 @@ class PisolinoTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest) = Futures.immediateFuture(
         run {
-            // State-changing actions remain in the TileService; the editor launches directly.
+            // Wear OS may replay lastClickableId while refreshing a Tile.
+            // Persist consumption before changing state so every tap is idempotent.
+            val tilePrefs = getSharedPreferences("tile_actions", MODE_PRIVATE)
+            val clickableParts = requestParams.currentState.lastClickableId.split(":")
+            val actionId = clickableParts.firstOrNull().orEmpty()
+            val actionToken = clickableParts.getOrNull(1)?.toLongOrNull()
+            synchronized(tilePrefs) {
+                val issued = tilePrefs.getLong("issued_token", 0L)
+                val consumed = tilePrefs.getLong("consumed_token", 0L)
+                if (actionToken != null && actionToken == issued && actionToken > consumed) {
+                    if (tilePrefs.edit().putLong("consumed_token", actionToken).commit()) {
+                        when (actionId) {
+                            START_ID -> SleepState.startNap(this)
+                            STOP_ID -> SleepState.stopNap(this)
+                            DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
+                        }
+                    }
+                }
+            }
             when (requestParams.currentState.lastClickableId) {
-                START_ID -> SleepState.startNap(this)
-                STOP_ID -> SleepState.stopNap(this)
-                DIAPER_NOW_ID -> SleepState.recordDiaperNow(this)
                 EDIT_DIAPER_ID -> startActivity(
                     Intent(this, DiaperEditorActivity::class.java).addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -85,6 +100,11 @@ class PisolinoTileService : TileService() {
                 secondaryLabelColor = LayoutColor(0xFFFFFFFF.toInt())
             )
             val editorClickable = clickable(action = loadAction(), id = EDIT_DIAPER_ID)
+            val tileToken = synchronized(tilePrefs) {
+                val next = tilePrefs.getLong("issued_token", 0L) + 1L
+                tilePrefs.edit().putLong("issued_token", next).commit()
+                next
+            }
 
             val layout = materialScopeWithResources(
                 this,
@@ -142,7 +162,7 @@ class PisolinoTileService : TileService() {
                                 iconButton(
                                     onClick = clickable(
                                         action = loadAction(),
-                                        id = if (state.isRunning) STOP_ID else START_ID
+                                        id = "${if (state.isRunning) STOP_ID else START_ID}:$tileToken"
                                     ),
                                     width = 48f.dp,
                                     height = 48f.dp,
@@ -150,7 +170,7 @@ class PisolinoTileService : TileService() {
                                 ),
                                 spacer(width = 16f.dp),
                                 iconButton(
-                                    onClick = clickable(action = loadAction(), id = DIAPER_NOW_ID),
+                                    onClick = clickable(action = loadAction(), id = "$DIAPER_NOW_ID:$tileToken"),
                                     width = 48f.dp,
                                     height = 48f.dp,
                                     iconContent = { icon(babyIcon, width = 25f.dp, height = 25f.dp) }
@@ -167,7 +187,7 @@ class PisolinoTileService : TileService() {
 
             TileBuilders.Tile.Builder()
                 .setTileTimeline(Timeline.fromLayoutElement(layout))
-                .setFreshnessIntervalMillis(30 * 60 * 1000L)
+                .setFreshnessIntervalMillis(0L)
                 .build()
         }
     )

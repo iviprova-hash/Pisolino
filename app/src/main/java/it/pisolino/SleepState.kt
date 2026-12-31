@@ -82,9 +82,7 @@ object SleepState {
         val intervals = snapshot.history.map { it.start to it.end }.toMutableList()
         if (snapshot.isRunning) intervals.add(snapshot.start to snapshot.now)
 
-        return intervals.sumOf { (start, end) ->
-            (minOf(end, windowEnd) - maxOf(start, windowStart)).coerceAtLeast(0L)
-        }
+        return HistoryRules.unionDuration(intervals, windowStart, windowEnd)
     }
 
     /** Starts or ends a nap. Kept for the app's single toggle control. */
@@ -162,28 +160,31 @@ object SleepState {
 
     /** Replaces one completed nap record after the user confirms edited timestamps. */
     fun updateHistoryRecord(context: Context, original: NapRecord, updated: NapRecord): Boolean {
-        if (updated.start <= 0L || updated.end <= updated.start) return false
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
+        if (!HistoryRules.isValidEdit(updated.start, updated.end, now)) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lastEnd = prefs.getLong(KEY_END, 0L)
         val lastDuration = prefs.getLong(KEY_LAST, 0L)
         val records = loadHistory(prefs, lastEnd, lastDuration, now).toMutableList()
         val index = records.indexOfFirst { it.start == original.start && it.end == original.end }
         if (index < 0) return false
 
-        records[index] = updated
+        val isLatest = lastEnd == original.end
+        if (isLatest && !NapReminderScheduler.canRescheduleHistoryEdit(context, lastEnd)) return false
+        val normalized = NapRecord(updated.start, updated.end, updated.end - updated.start)
+        if (records.withIndex().any { (otherIndex, other) ->
+                otherIndex != index && normalized.start < other.end && normalized.end > other.start
+            }) return false
+
+        records[index] = normalized
         val json = JSONArray()
         records.sortedByDescending { it.end }.take(NAP_HISTORY_LIMIT).forEach { nap ->
-            json.put(JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.duration))
+            json.put(JSONObject().put("start", nap.start).put("end", nap.end).put("duration", nap.end - nap.start))
         }
         val editor = prefs.edit().putString(KEY_HISTORY, json.toString())
-        val isLatest = lastEnd == original.end
-        if (isLatest) {
-            editor.putLong(KEY_END, updated.end)
-                .putLong(KEY_LAST, updated.duration)
-        }
+        if (isLatest) editor.putLong(KEY_END, normalized.end).putLong(KEY_LAST, normalized.duration)
         val saved = editor.commit()
-        if (saved && isLatest) NapReminderScheduler.schedule(context, updated.end)
+        if (saved && isLatest) NapReminderScheduler.rescheduleAfterHistoryEdit(context, original.end, normalized.end)
         if (saved) requestTileUpdate(context)
         return saved
     }
@@ -206,6 +207,9 @@ object SleepState {
         val lastDuration = prefs.getLong(KEY_LAST, 0L)
         val records = loadHistory(prefs, lastEnd, lastDuration, now)
         val raw = prefs.getString(KEY_HISTORY, null)
+        if (!raw.isNullOrBlank() && historyNeedsBackup(raw, now)) {
+            prefs.edit().putString("history_backup", raw).putLong("history_backup_at", now).commit()
+        }
         val shouldPersist = raw != null || (lastEnd > 0L && lastDuration > 0L)
         if (shouldPersist) {
             val json = JSONArray()
@@ -231,8 +235,9 @@ object SleepState {
         val cutoff = now - HISTORY_RETENTION_MS
         val raw = prefs.getString(KEY_HISTORY, null)
         if (raw.isNullOrBlank()) {
-            return if (lastEnd > 0L && lastDuration > 0L && lastEnd > cutoff) {
-                listOf(NapRecord((lastEnd - lastDuration).coerceAtLeast(0L), lastEnd, lastDuration))
+            val start = lastEnd - lastDuration
+            return if (lastEnd > cutoff && HistoryRules.isValidStoredRecord(start, lastEnd, now)) {
+                listOf(NapRecord(start, lastEnd, lastEnd - start))
             } else emptyList()
         }
 
@@ -243,9 +248,8 @@ object SleepState {
                     val item = array.optJSONObject(index) ?: continue
                     val napStart = item.optLong("start")
                     val napEnd = item.optLong("end")
-                    val duration = item.optLong("duration")
-                    if (napStart > 0L && napEnd >= napStart && napEnd > cutoff) {
-                        add(NapRecord(napStart, napEnd, duration.coerceAtLeast(0L)))
+                    if (napEnd > cutoff && HistoryRules.isValidStoredRecord(napStart, napEnd, now)) {
+                        add(NapRecord(napStart, napEnd, napEnd - napStart))
                     }
                 }
             }
@@ -253,6 +257,17 @@ object SleepState {
             emptyList()
         }
     }
+
+    private fun historyNeedsBackup(raw: String, now: Long): Boolean = runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).any { index ->
+            val item = array.optJSONObject(index) ?: return@any true
+            val start = item.optLong("start")
+            val end = item.optLong("end")
+            val duration = item.optLong("duration", -1L)
+            !HistoryRules.isValidStoredRecord(start, end, now) || duration != end - start
+        }
+    }.getOrDefault(true)
 
     private fun requestTileUpdate(context: Context) {
         runCatching { TileService.getUpdater(context).requestUpdate(PisolinoTileService::class.java) }
