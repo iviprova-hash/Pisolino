@@ -117,7 +117,7 @@ class PisolinoTileService : TileService() {
                                         width = 44f.dp,
                                         height = 44f.dp,
                                         colors = darkButtonColors,
-                                        iconContent = { icon(sunIcon, width = 25f.dp, height = 25f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
+                                        iconContent = { icon(sunIcon, width = 27.5f.dp, height = 27.5f.dp, tintColor = LayoutColor(0xFFFFC857.toInt())) }
                                     ),
                                     text(sinceLast.layoutString, typography = BODY_MEDIUM, maxLines = 2),
                                     width = 48f.dp,
