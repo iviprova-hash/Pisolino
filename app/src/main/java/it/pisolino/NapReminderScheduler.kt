@@ -905,6 +905,23 @@ object NapReminderScheduler {
         }
     }
 
+    /** Consume the currently ringing slot on an explicit user stop, preventing watchdog replay. */
+    @Synchronized
+    internal fun dismissActiveAlarm(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ACTIVE_ALARM, false)) return
+        val napEnd = prefs.getLong(KEY_ACTIVE_ALARM_NAP_END, 0L)
+        val slot = prefs.getInt(KEY_ACTIVE_ALARM_SLOT, -1)
+        if (napEnd <= 0L || slot !in 0..1) return
+        if (prefs.getLong(KEY_NAP_END, 0L) != napEnd) return
+
+        markEventDone(context, alarmDoneKey(slot))
+        cancelPendingAlarmEvent(context, slot)
+        releaseAlarmClaim(context, napEnd, slot)
+        setAlarmDeliveryStatus(context, slot, "Fermata dall'utente · evento completato")
+        syncKeepAlive(context)
+    }
+
     private fun cancelPendingAlarmEvent(context: Context, slot: Int) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val operation = PendingIntent.getBroadcast(

@@ -9,7 +9,7 @@ internal object HistoryRules {
     const val MAX_NAP_MS = 14L * 60L * MINUTE_MS
 
     fun isValidStoredRecord(start: Long, end: Long, now: Long): Boolean =
-        start > 0L && end > start && end - start <= MAX_NAP_MS && end <= now + MINUTE_MS
+        start > 0L && end > start && end - start <= MAX_NAP_MS && end <= now
 
     fun isValidEdit(start: Long, end: Long, now: Long): Boolean =
         isValidStoredRecord(start, end, now)
